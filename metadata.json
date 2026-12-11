@@ -1,0 +1,11 @@
+{
+  "name": "Remix Gimin 2",
+  "description": "مساعد ذكي شامل بتصميم جيمناي مع بحث جوجل المباشر والكاميرا ومعرض الصور وتعديلها بدقة 8K.",
+  "requestFramePermissions": [
+    "microphone",
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

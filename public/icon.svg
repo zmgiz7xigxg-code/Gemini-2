@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f8fafd" />
+      <stop offset="100%" stop-color="#e8f0fe" />
+    </linearGradient>
+    <linearGradient id="starGrad" x1="112" y1="112" x2="400" y2="400" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1a73e8" />
+      <stop offset="50%" stop-color="#4285f4" />
+      <stop offset="100%" stop-color="#7c5cff" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bgGrad)" />
+  <path
+    d="M256 96C262.4 176.8 335.2 249.6 416 256C335.2 262.4 262.4 335.2 256 416C249.6 335.2 176.8 262.4 96 256C176.8 249.6 249.6 176.8 256 96Z"
+    fill="url(#starGrad)"
+  />
+</svg>
