@@ -912,14 +912,24 @@ export class ErrorOverlay extends HTMLElement {}
     app.get('*', (_req, res) => {
       res.sendFile(path.resolve(distDir, 'index.html'));
     });
+      }
+
+  if (process.env.VERCEL !== '1') {
+    app.listen(PORT, '0.0.0.0', () => {
+      console.log(`Server running on http://0.0.0:${PORT}`);
+    });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Gmini 2 server running on http://0.0.0.0:${PORT}`);
-  });
+  return app;
 }
 
-createServer().catch((err) => {
+const appPromise = createServer().catch((err) => {
   console.error('Fatal server startup error:', err);
   process.exit(1);
 });
+
+export default async function handler(req: express.Request, res: express.Response) {
+  const app = await appPromise;
+  return app(req, res);
+}
+
