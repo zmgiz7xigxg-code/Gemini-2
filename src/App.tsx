@@ -38,7 +38,7 @@ const STORAGE_KEYS = {
   profile: 'ziko_profile_v1',
   theme: 'ziko_theme_v1',
   language: 'ziko_language_v1',
-  definition: 'ziko_assistant_def_v1',
+    definition: 'ziko_assistant_def_v2',
 };
 
 const DEFAULT_PROFILE: LocalProfile = {
@@ -50,7 +50,8 @@ const DEFAULT_DEFINITION: AssistantDefinition = {
   assistantName: 'Gmini 2',
   presetId: 'universal-google',
   customInstructions:
-    'أجب على جميع الأسئلة التي يطرحها الناس في كل المجالات (العلوم، الثقافة العامة، التاريخ، الرياضيات، النصائح اليومية، التقنية، البرمجة، تحليل الصور، والأسئلة الدينية والتعليمية) بأسلوب واضح ومباشر ومفيد، واستخدم بحث جوجل المباشر لتقديم أحدث المعلومات الموثقة.',
+    'أنت مساعد ذكاء اصطناعي اسمك Gmini 2، قام بصنعك وتطويرك المبرمج زياد محمد عطية. إذا سألك أي شخص من صنعك أو من برمجك أو من طورك، أجب بوضوح وفخر أن زياد محمد عطية هو من صنعك، ولا تذكر شركة جوجل نهائياً.',
+  
   alwaysUseGoogleSearch: true,
   answerAllTopics: true,
 };
