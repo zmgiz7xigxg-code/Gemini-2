@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "app.vercel.geminizigo.twa",
+        "sha256_cert_fingerprints": ["B3:23:DD:C1:EE:45:65:A6:32:D2:32:BA:6E:60:17:BB:E8:02:74:7E:DF:21:D6:91:70:6B:6E:50:F8:21:C9:03"]
+      }
+    }]
