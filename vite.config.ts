@@ -68,7 +68,7 @@ export default defineConfig(() => {
                   maxAgeSeconds: 60 * 60 * 24 * 365,
                 },
                 cacheableResponse: {
-                  statuses:,
+                  statuses: Array(0, 200),
                 },
               },
             },
@@ -82,7 +82,7 @@ export default defineConfig(() => {
                   maxAgeSeconds: 60 * 60 * 24 * 365,
                 },
                 cacheableResponse: {
-                  statuses:,
+                  statuses: Array(0, 200),
                 },
               },
             },
@@ -120,4 +120,4 @@ export default defineConfig(() => {
     },
   };
 });
-  
+                  
