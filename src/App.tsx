@@ -559,7 +559,6 @@ export default function App() {
     </main>
   );
       }
-      
           onUploadPhotos={handleUploadGalleryPhotos}
           onDeletePhoto={handleDeleteGalleryPhoto}
           onOpenCamera={() => setIsCameraOpen(true)}
