@@ -84,8 +84,8 @@ export default function App() {
   const langMeta = getLanguageMeta(uiLanguage);
 
   const [conversations, setConversations] = useState<Conversation[]>(() => {
-    const saved = readStorage<Conversation[]>(STORAGE_KEYS.conversations, new Array<Conversation>());
-    return saved.length > 0 ? saved : new Array<Conversation>(createEmptyConversation());
+    const saved = readStorage<Conversation[]>(STORAGE_KEYS.conversations, []);
+    return saved.length > 0 ? saved : [createEmptyConversation()];
   });
 
   const [activeConversationId, setActiveConversationId] = useState<string>(() => {
@@ -118,13 +118,13 @@ export default function App() {
   const [isDefinitionOpen, setIsDefinitionOpen] = useState<boolean>(false);
   const [isCameraOpen, setIsCameraOpen] = useState<boolean>(false);
   const [editingPhoto, setEditingPhoto] = useState<GalleryPhoto | null>(null);
-  const [galleryPhotos, setGalleryPhotos] = useState<GalleryPhoto[]>(() => new Array<GalleryPhoto>());
-  const [pendingAttachments, setPendingAttachments] = useState<ImageAttachment[]>(() => new Array<ImageAttachment>());
+  const [galleryPhotos, setGalleryPhotos] = useState<GalleryPhoto[]>([]);
+  const [pendingAttachments, setPendingAttachments] = useState<ImageAttachment[]>([]);
 
   const abortControllerRef = useRef<AbortController | null>(null);
 
   const activeConversation =
-    conversations.find((c) => c.id === activeConversationId) ?? conversations.at(0);
+    conversations.find((c) => c.id === activeConversationId) ?? conversations[0];
 
   useEffect(() => {
     if (activeConversation && activeConversation.id !== activeConversationId) {
@@ -197,7 +197,7 @@ export default function App() {
       return;
     }
     const fresh = createEmptyConversation(strings.newChat);
-    setConversations((prev) => new Array<Conversation>(fresh, ...prev));
+    setConversations((prev) => [fresh, ...prev]);
     setActiveConversationId(fresh.id);
     setActiveView('chat');
     setErrorMessage(null);
@@ -209,10 +209,10 @@ export default function App() {
       if (filtered.length === 0) {
         const fresh = createEmptyConversation(strings.newChat);
         setActiveConversationId(fresh.id);
-        return new Array<Conversation>(fresh);
+        return [fresh];
       }
-      if (activeConversationId === id && filtered.at(0)) {
-        setActiveConversationId(filtered.at(0)!.id);
+      if (activeConversationId === id) {
+        setActiveConversationId(filtered[0].id);
       }
       return filtered;
     });
@@ -229,7 +229,7 @@ export default function App() {
   const requestAssistantReply = async (
     targetConvId: string,
     historyMessages: ChatMessage[],
-    titleForLedger: string,
+    _titleForLedger: string,
     modeOverride?: StudioMode,
   ) => {
     const effectiveStudioMode = modeOverride ?? studioMode;
@@ -238,7 +238,7 @@ export default function App() {
     const assistantMsgId = `msg-${Date.now()}-ai`;
     let hasInsertedAssistant = false;
     let streamedText = '';
-    let finalSources: GroundingSource[] = new Array<GroundingSource>();
+    let finalSources: GroundingSource[] = [];
     let finalTokens = 250;
 
     const controller = new AbortController();
@@ -282,4 +282,10 @@ export default function App() {
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-      
+        buffer += decoder.decode(value, { stream: true });
+
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+
+        for (const line of lines) {
+          const event = parseSseDataLine(line);
