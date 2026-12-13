@@ -551,13 +551,15 @@ export default function App() {
           onAddPendingAttachments={(items) =>
             setPendingAttachments((prev) => new Array<ImageAttachment>(...prev, ...items).slice(0, 4))
           }
-          onRemovePendingAttachment={(id) =>
-            setPendingAttachments((prev) => prev.filter((item) => item.id !== id))
-          }
-        />
-      ) : (
-        <PhotoGalleryPanel
-          photos={galleryPhotos}
+                <StandaloneAppModal
+        isOpen={isStandaloneOpen}
+        onClose={() => setIsStandaloneOpen(false)}
+        uiLanguage={uiLanguage}
+      />
+    </main>
+  );
+      }
+      
           onUploadPhotos={handleUploadGalleryPhotos}
           onDeletePhoto={handleDeleteGalleryPhoto}
           onOpenCamera={() => setIsCameraOpen(true)}
