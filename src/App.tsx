@@ -550,19 +550,60 @@ export default function App() {
           pendingAttachments={pendingAttachments}
           onAddPendingAttachments={(items) =>
             setPendingAttachments((prev) => new Array<ImageAttachment>(...prev, ...items).slice(0, 4))
-          })
-                                                                       
-                <StandaloneAppModal
+                      }}
+          onRemovePendingAttachment={(id) =>
+            setPendingAttachments((prev) => prev.filter((item) => item.id !== id))
+          }
+        />
+      ) : (
+        <PhotoGalleryPanel
+          photos={galleryPhotos}
+          onUploadPhotos={handleUploadGalleryPhotos}
+          onDeletePhoto={handleDeleteGalleryPhoto}
+          onOpenCamera={() => setIsCameraOpen(true)}
+          onOpenEditor8k={(photo) => setEditingPhoto(photo)}
+          onAskAiWithPhoto={handleAskAiWithPhoto}
+          onOpenSidebar={() => setIsSidebarOpen((prev) => !prev)}
+          uiLanguage={uiLanguage}
+        />
+      )}
+
+      <AccountModal
+        isOpen={isAccountOpen}
+        onClose={() => setIsAccountOpen(false)}
+        profile={profile}
+        onSaveProfile={setProfile}
+      />
+
+      <AssistantDefinitionModal
+        isOpen={isDefinitionOpen}
+        onClose={() => setIsDefinitionOpen(false)}
+        definition={assistantDefinition}
+        onSaveDefinition={setAssistantDefinition}
+        uiLanguage={uiLanguage}
+      />
+
+      <CameraCaptureModal
+        isOpen={isCameraOpen}
+        onClose={() => setIsCameraOpen(false)}
+        onSavePhoto={handleSaveGalleryPhoto}
+        onOpenEditor8k={(photo) => setEditingPhoto(photo)}
+        onAskAiWithPhoto={handleAskAiWithPhoto}
+        uiLanguage={uiLanguage}
+      />
+
+      <ImageEditor8KModal
+        photo={editingPhoto}
+        onClose={() => setEditingPhoto(null)}
+        onSaveEditedPhoto={handleSaveGalleryPhoto}
+        uiLanguage={uiLanguage}
+      />
+
+      <StandaloneAppModal
         isOpen={isStandaloneOpen}
         onClose={() => setIsStandaloneOpen(false)}
         uiLanguage={uiLanguage}
       />
     </main>
   );
-      }
-          onUploadPhotos={handleUploadGalleryPhotos}
-          onDeletePhoto={handleDeleteGalleryPhoto}
-          onOpenCamera={() => setIsCameraOpen(true)}
-          onOpenEditor8k={(photo) => setEditingPhoto(photo)}
-          onAskAiWithPhoto={handleAskAiWithPhoto}
-                
+}
