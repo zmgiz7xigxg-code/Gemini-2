@@ -1,4 +1,4 @@
-import { createElement, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AccountModal } from './components/AccountModal';
 import { AssistantDefinitionModal } from './components/AssistantDefinitionModal';
 import { CameraCaptureModal } from './components/CameraCaptureModal';
@@ -281,4 +281,286 @@ export default function App() {
 
       while (true) {
         const { done, value } = await reader.read();
-    
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+
+        for (const line of lines) {
+          const event = parseSseDataLine(line);
+          if (!event) continue;
+
+          if (event.type === 'chunk' && event.text) {
+            streamedText += event.text;
+            if (!hasInsertedAssistant) {
+              hasInsertedAssistant = true;
+              const initialMsg: ChatMessage = {
+                id: assistantMsgId,
+                role: 'assistant',
+                content: streamedText,
+                createdAt: new Date().toISOString(),
+                sources: new Array<GroundingSource>(),
+                usedSearch: useSearch && effectiveStudioMode === 'chat',
+                thinkingMode,
+                studioMode: effectiveStudioMode,
+              };
+              setConversations((prev) =>
+                prev.map((conv) =>
+                  conv.id === targetConvId
+                    ? {
+                        ...conv,
+                        messages: new Array<ChatMessage>(...conv.messages, initialMsg),
+                        updatedAt: new Date().toISOString(),
+                      }
+                    : conv,
+                ),
+              );
+            } else {
+              const latestText = streamedText;
+              setConversations((prev) =>
+                prev.map((conv) =>
+                  conv.id === targetConvId
+                    ? {
+                        ...conv,
+                        messages: conv.messages.map((m) =>
+                          m.id === assistantMsgId ? { ...m, content: latestText } : m,
+                        ),
+                        updatedAt: new Date().toISOString(),
+                      }
+                    : conv,
+                ),
+              );
+            }
+          } else if (event.type === 'done') {
+            finalSources = event.sources ?? new Array<GroundingSource>();
+            finalTokens =
+              event.estimatedTokens ?? Math.max(100, Math.ceil(streamedText.length / 4));
+            setConversations((prev) =>
+              prev.map((conv) =>
+                conv.id === targetConvId
+                  ? {
+                      ...conv,
+                      messages: conv.messages.map((m) =>
+                        m.id === assistantMsgId
+                          ? { ...m, sources: finalSources, estimatedTokens: finalTokens }
+                          : m,
+                      ),
+                    }
+                  : conv,
+              ),
+            );
+          } else if (event.type === 'error') {
+            throw new Error(event.error || 'تعذر إتمام الرد.');
+          }
+        }
+      }
+
+      if (!streamedText.trim()) {
+        throw new Error('لم يتمكن النموذج من توليد رد نصي لهذه الرسالة.');
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return;
+      }
+      if (hasInsertedAssistant && !streamedText.trim()) {
+        setConversations((prev) =>
+          prev.map((conv) =>
+            conv.id === targetConvId
+              ? { ...conv, messages: conv.messages.filter((m) => m.id !== assistantMsgId) }
+              : conv,
+          ),
+        );
+      }
+      setErrorMessage(
+        err instanceof Error ? err.message : 'تعذر الاتصال بخادم Gmini 2.',
+      );
+    } finally {
+      abortControllerRef.current = null;
+      setIsLoading(false);
+    }
+  };
+
+  const handleSendMessage = async (
+    prompt: string,
+    modeOverride?: StudioMode,
+    attachmentsOverride?: ImageAttachment[],
+  ) => {
+    if (!activeConversation || isLoading) return;
+    if (modeOverride) {
+      setStudioMode(modeOverride);
+    }
+
+    const usedAttachments = attachmentsOverride ?? pendingAttachments;
+    if (!attachmentsOverride && pendingAttachments.length > 0) {
+      setPendingAttachments(new Array<ImageAttachment>());
+    }
+
+    const userMessage: ChatMessage = {
+      id: `msg-${Date.now()}-u`,
+      role: 'user',
+      content: prompt,
+      createdAt: new Date().toISOString(),
+      attachments: usedAttachments.length > 0 ? usedAttachments : undefined,
+    };
+
+    const nextTitle =
+      activeConversation.messages.length === 0
+        ? deriveConversationTitle(prompt)
+        : activeConversation.title;
+
+    const nextMessages = new Array<ChatMessage>(...activeConversation.messages, userMessage);
+
+    setConversations((prev) =>
+      prev.map((conv) =>
+        conv.id === activeConversation.id
+          ? {
+              ...conv,
+              title: nextTitle,
+              messages: nextMessages,
+              updatedAt: new Date().toISOString(),
+            }
+          : conv,
+      ),
+    );
+
+    await requestAssistantReply(activeConversation.id, nextMessages, nextTitle, modeOverride);
+  };
+
+  const handleSaveGalleryPhoto = async (photo: GalleryPhoto) => {
+    await saveGalleryPhoto(photo);
+    setGalleryPhotos((prev) => new Array<GalleryPhoto>(photo, ...prev.filter((p) => p.id !== photo.id)));
+
+    const attachment: ImageAttachment = {
+      id: `att-${photo.id}`,
+      dataUrl: photo.dataUrl,
+      mimeType: photo.mimeType,
+      width: photo.width,
+      height: photo.height,
+      name: photo.name,
+    };
+    setPendingAttachments((prev) => new Array<ImageAttachment>(...prev.slice(-3), attachment));
+    setActiveView('chat');
+    setIsCameraOpen(false);
+  };
+
+  const handleUploadGalleryPhotos = async (photos: GalleryPhoto[]) => {
+    for (const p of photos) {
+      await saveGalleryPhoto(p);
+    }
+    setGalleryPhotos((prev) => {
+      const ids = new Set(photos.map((p) => p.id));
+      return new Array<GalleryPhoto>(...photos, ...prev.filter((p) => !ids.has(p.id)));
+    });
+  };
+
+  const handleDeleteGalleryPhoto = async (id: string) => {
+    await deleteGalleryPhoto(id);
+    setGalleryPhotos((prev) => prev.filter((p) => p.id !== id));
+  };
+
+  const handleAskAiWithPhoto = (photo: GalleryPhoto) => {
+    const attachment: ImageAttachment = {
+      id: `att-${photo.id}`,
+      dataUrl: photo.dataUrl,
+      mimeType: photo.mimeType,
+      width: photo.width,
+      height: photo.height,
+      name: photo.name,
+    };
+    setPendingAttachments((prev) => new Array<ImageAttachment>(...prev.slice(-3), attachment));
+    setActiveView('chat');
+    setIsCameraOpen(false);
+  };
+
+  const handleRetryLast = async () => {
+    if (!activeConversation || isLoading || activeConversation.messages.length === 0) {
+      return;
+    }
+    const last = activeConversation.messages.at(-1);
+    if (!last || last.role !== 'user') return;
+    await requestAssistantReply(
+      activeConversation.id,
+      activeConversation.messages,
+      activeConversation.title,
+    );
+  };
+
+  return (
+    <main className="flex h-dvh w-full overflow-hidden bg-white text-[#1f1f1f] dark:bg-[#131314] dark:text-[#e3e3e3]">
+      <OfflineIndicator uiLanguage={uiLanguage} />
+
+      <Sidebar
+        isOpen={isSidebarOpen}
+        onCloseMobile={() => {
+          if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+            setIsSidebarOpen(false);
+          }
+        }}
+        conversations={conversations}
+        activeConversationId={activeConversation?.id ?? ''}
+        activeView={activeView}
+        studioMode={studioMode}
+        onSelectView={setActiveView}
+        onSelectStudioMode={(mode) => {
+          setStudioMode(mode);
+          setActiveView('chat');
+        }}
+        onSelectConversation={(id) => {
+          setActiveConversationId(id);
+          setErrorMessage(null);
+        }}
+        onNewChat={() => handleNewChat()}
+        onDeleteConversation={handleDeleteConversation}
+        theme={theme}
+        onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+        uiLanguage={uiLanguage}
+        onChangeLanguage={setUiLanguage}
+        profile={profile}
+        onOpenAccount={() => setIsAccountOpen(true)}
+        onOpenStandaloneGuide={() => setIsStandaloneOpen(true)}
+        onOpenDefinition={() => setIsDefinitionOpen(true)}
+        galleryCount={galleryPhotos.length}
+      />
+
+      {activeView === 'chat' ? (
+        <ChatWorkspace
+          messages={activeConversation?.messages ?? new Array<ChatMessage>()}
+          isLoading={isLoading}
+          errorMessage={errorMessage}
+          thinkingMode={thinkingMode}
+          onChangeThinkingMode={setThinkingMode}
+          studioMode={studioMode}
+          onChangeStudioMode={setStudioMode}
+          useSearch={useSearch}
+          onToggleSearch={() => setUseSearch((prev) => !prev)}
+          onSendMessage={handleSendMessage}
+          onStopGeneration={handleStopGeneration}
+          onRetryLast={handleRetryLast}
+          onOpenSidebar={() => setIsSidebarOpen((prev) => !prev)}
+          profile={profile}
+          onOpenAccount={() => setIsAccountOpen(true)}
+          uiLanguage={uiLanguage}
+          onChangeLanguage={setUiLanguage}
+          onOpenStandaloneGuide={() => setIsStandaloneOpen(true)}
+          assistantDefinition={assistantDefinition}
+          onOpenDefinition={() => setIsDefinitionOpen(true)}
+          onOpenCamera={() => setIsCameraOpen(true)}
+          onOpenGallery={() => setActiveView('gallery')}
+          pendingAttachments={pendingAttachments}
+          onAddPendingAttachments={(items) =>
+            setPendingAttachments((prev) => new Array<ImageAttachment>(...prev, ...items).slice(0, 4))
+          }
+          onRemovePendingAttachment={(id) =>
+            setPendingAttachments((prev) => prev.filter((item) => item.id !== id))
+          }
+        />
+      ) : (
+        <PhotoGalleryPanel
+          photos={galleryPhotos}
+          onUploadPhotos={handleUploadGalleryPhotos}
+          onDeletePhoto={handleDeleteGalleryPhoto}
+          onOpenCamera={() => setIsCameraOpen(true)}
+          onOpenEditor8k={(photo) => setEditingPhoto(photo)}
+          onAskAiWithPhoto={handleAskAiWithPhoto}
+                
