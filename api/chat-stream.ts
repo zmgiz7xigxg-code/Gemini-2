@@ -31,7 +31,7 @@ function detectIntent(prompt: string): 'blueprint' | 'photorealistic_image' | 'c
 async function enhancePromptFor8K(ai: GoogleGenAI, userPrompt: string): Promise<string> {
   try {
     const res = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
       contents: `Translate and expand the user's Arabic/Egyptian or English request into an ultra-detailed, hyper-realistic English 8K photography prompt. Strictly match EVERY material requested (red bricks, white blocks, cement, mud/adobe, green PPR pipes, toilet placement, etc.) without substituting anything. Specify shot on Sony A7R V, raw unedited real-world photography, natural lighting, lifelike textures, zero cartoon/CGI look. Output ONLY the final English prompt.
 User Request: "${userPrompt}"`,
     });
@@ -42,35 +42,41 @@ User Request: "${userPrompt}"`,
 }
 
 async function generateReal8KImage(ai: GoogleGenAI, enhancedPrompt: string) {
-  try {
-    const imagenRes = await ai.models.generateImages({
-      model: 'imagen-3.0-generate-002',
-      prompt: enhancedPrompt,
-      config: { numberOfImages: 1, aspectRatio: '4:3', outputMimeType: 'image/jpeg' },
-    });
-    const imgBytes = imagenRes.generatedImages?.[0]?.image?.imageBytes;
-    if (imgBytes) return { base64: imgBytes, mimeType: 'image/jpeg' };
-  } catch {
-    // fallback
+  const imageModels = ['imagen-3.0-generate-002', 'imagen-4.0-generate-001'];
+  for (const model of imageModels) {
+    try {
+      const imagenRes = await ai.models.generateImages({
+        model,
+        prompt: enhancedPrompt,
+        config: { numberOfImages: 1, aspectRatio: '4:3', outputMimeType: 'image/jpeg' },
+      });
+      const imgBytes = imagenRes.generatedImages?.[0]?.image?.imageBytes;
+      if (imgBytes) return { base64: imgBytes, mimeType: 'image/jpeg' };
+    } catch {
+      // try next model
+    }
   }
 
-  try {
-    const geminiImgRes = await ai.models.generateContent({
-      model: 'gemini-2.5-flash-image',
-      contents: enhancedPrompt,
-    });
-    const parts = geminiImgRes.candidates?.[0]?.content?.parts ?? [];
-    for (const part of parts) {
-      if (part.inlineData?.data) {
-        return { base64: part.inlineData.data, mimeType: part.inlineData.mimeType || 'image/png' };
+  const multimodalImageModels = ['gemini-3-pro-image-preview', 'gemini-2.5-flash-image'];
+  for (const model of multimodalImageModels) {
+    try {
+      const geminiImgRes = await ai.models.generateContent({
+        model,
+        contents: enhancedPrompt,
+      });
+      const parts = geminiImgRes.candidates?.[0]?.content?.parts ?? [];
+      for (const part of parts) {
+        if (part.inlineData?.data) {
+          return { base64: part.inlineData.data, mimeType: part.inlineData.mimeType || 'image/png' };
+        }
       }
+    } catch {
+      // try next model
     }
-  } catch {
-    return null;
   }
   return null;
-  }
-  export default async function handler(req: any, res: any) {
+                 }
+export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
@@ -132,7 +138,7 @@ async function generateReal8KImage(ai: GoogleGenAI, enhancedPrompt: string) {
       return { role: m.role === 'assistant' ? 'model' : 'user', parts };
     });
 
-    const modelName = body.thinkingMode === 'deep' ? 'gemini-2.5-pro' : 'gemini-2.5-flash';
+    const modelName = 'gemini-3.5-flash-lite';
     const genConfig: any = { systemInstruction: baseSystemInstruction + engineeringInstruction };
     if (body.thinkingMode === 'deep') genConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.HIGH };
     if (body.useSearch && intent === 'chat') genConfig.tools = [{ googleSearch: {} }];
@@ -160,5 +166,4 @@ async function generateReal8KImage(ai: GoogleGenAI, enhancedPrompt: string) {
     sendEvent({ type: 'error', error: err?.message || 'حدث خطأ في الخادم.' });
     return res.end();
   }
-      }
-                            
+}
