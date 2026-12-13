@@ -550,7 +550,7 @@ export default function App() {
           pendingAttachments={pendingAttachments}
           onAddPendingAttachments={(items) =>
             setPendingAttachments((prev) => new Array<ImageAttachment>(...prev, ...items).slice(0, 4))
-                      }}
+                      }
           onRemovePendingAttachment={(id) =>
             setPendingAttachments((prev) => prev.filter((item) => item.id !== id))
           }
