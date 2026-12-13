@@ -550,7 +550,8 @@ export default function App() {
           pendingAttachments={pendingAttachments}
           onAddPendingAttachments={(items) =>
             setPendingAttachments((prev) => new Array<ImageAttachment>(...prev, ...items).slice(0, 4))
-          )}
+          })
+                                                                       
                 <StandaloneAppModal
         isOpen={isStandaloneOpen}
         onClose={() => setIsStandaloneOpen(false)}
