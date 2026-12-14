@@ -30,54 +30,29 @@ function isPhotoRequest(prompt: string): boolean {
   return photoKeywords.some((k) => p.includes(k));
 }
 
-async function generatePhotorealisticImage(ai: GoogleGenAI, userPrompt: string): Promise<string | null> {
+async function generatePhotorealisticImageUrl(ai: GoogleGenAI, userPrompt: string): Promise<string> {
+  let engPrompt = userPrompt;
   try {
-    // 1. Expand user prompt into ultra-detailed photorealistic English prompt
     const promptRes = await ai.models.generateContent({
       model: 'gemini-3.5-flash-lite',
       contents: `Translate and expand this Arabic request into a hyper-realistic, real-world DSLR photograph prompt in English.
 Strictly include EVERY requested detail and material:
 - If red bricks ("طوب أحمر"), describe raw exposed red clay brick walls with mortar.
-- If pipes ("مواسير") or toilet ("قعدة"), describe realistic plumbing pipes connected properly to a ceramic toilet.
-- If painted apartment ("شقة مدهونة") or appliances ("شاشة وثلاجة"), describe a realistic modern living room/kitchen with painted walls, a mounted flat-screen TV, and a modern refrigerator arranged neatly.
+- If green PPR pipes ("مواسير خضراء") or toilet ("قعدة"), describe realistic green PPR plumbing pipes mounted neatly on the wall and connected to a white ceramic toilet.
+- If painted apartment ("شقة مدهونة") or appliances ("شاشة وثلاجة"), describe a realistic modern room with painted walls, a wall-mounted flat-screen TV, and a modern refrigerator arranged neatly.
 - Style: Raw unedited real-world photograph, shot on Sony A7R V 24mm wide-angle lens, natural daylight, realistic textures and shadows, 8K resolution, no cartoon or 3D render look.
 Output ONLY the English prompt without quotes: "${userPrompt}"`,
     });
-
-    const engPrompt = promptRes.text?.trim() || userPrompt;
-
-    // 2. First try Google Imagen if enabled on the key
-    try {
-      const imagenRes = await ai.models.generateImages({
-        model: 'imagen-3.0-generate-002',
-        prompt: engPrompt,
-        config: { numberOfImages: 1, aspectRatio: '4:3', outputMimeType: 'image/jpeg' },
-      });
-      const imgBytes = imagenRes.generatedImages?.[0]?.image?.imageBytes;
-      if (imgBytes) {
-        return `data:image/jpeg;base64,${imgBytes}`;
-      }
-    } catch {
-      // Fallback to free photorealistic image engine
+    if (promptRes.text?.trim()) {
+      engPrompt = promptRes.text.trim();
     }
-
-    // 3. Free high-resolution photorealistic image generation (Flux/Realism)
-    const encodedPrompt = encodeURIComponent(engPrompt);
-    const seed = Math.floor(Math.random() * 1000000);
-    const imageUrl = `https://pollinations.ai{encodedPrompt}?width=1024&height=768&seed=${seed}&nologo=true&model=flux`;
-
-    const imgResponse = await fetch(imageUrl);
-    if (imgResponse.ok) {
-      const arrayBuffer = await imgResponse.arrayBuffer();
-      const base64 = Buffer.from(arrayBuffer).toString('base64');
-      const contentType = imgResponse.headers.get('content-type') || 'image/jpeg';
-      return `data:${contentType};base64,${base64}`;
-    }
-
-    return imageUrl;
   } catch {
-    return null;
+    // Use original prompt if translation fails
   }
+
+  const encodedPrompt = encodeURIComponent(engPrompt);
+  const seed = Math.floor(Math.random() * 1000000);
+  return `https://pollinations.ai{encodedPrompt}?width=1024&height=768&seed=${seed}&nologo=true&model=flux`;
 }
 
 export default async function handler(req: any, res: any) {
@@ -104,7 +79,6 @@ export default async function handler(req: any, res: any) {
   };
 
   try {
-    // Handle 2D Engineering Floor Plans (SVG)
     if (isBlueprintRequest(promptText)) {
       sendEvent({ type: 'chunk', text: 'جاري رسم المخطط الهندسي الدقيق...\n\n' });
       const svgRes = await ai.models.generateContent({
@@ -126,21 +100,17 @@ export default async function handler(req: any, res: any) {
       }
     }
 
-    // Handle Real Photorealistic Images
     if (isPhotoRequest(promptText)) {
       sendEvent({ type: 'chunk', text: 'جاري تصوير المشهد الفوتوغرافي بدقة عالية...\n\n' });
-      const photoDataUri = await generatePhotorealisticImage(ai, promptText);
-      if (photoDataUri) {
-        sendEvent({
-          type: 'chunk',
-          text: `![صورة فوتوغرافية واقعية](${photoDataUri})\n\n**تم تصميم الصورة الفوتوغرافية بناءً على طلبك:**\n> *${promptText}*`,
-        });
-        sendEvent({ type: 'done', sources: [], estimatedTokens: 400 });
-        return res.end();
-      }
+      const photoUrl = await generatePhotorealisticImageUrl(ai, promptText);
+      sendEvent({
+        type: 'chunk',
+        text: `![صورة فوتوغرافية واقعية](${photoUrl})\n\n**تم تصميم الصورة الفوتوغرافية بناءً على طلبك:**\n> *${promptText}*`,
+      });
+      sendEvent({ type: 'done', sources: [], estimatedTokens: 400 });
+      return res.end();
     }
 
-    // Normal Chat, Coding & Game Dev
     const baseInstruction =
       body.assistantDefinition?.customInstructions ||
       'أنت مساعد ذكاء اصطناعي متطور اسمك Gmini 2، قام بصنعك وتطويرك المبرمج زياد محمد عطية. أنت مبرمج محترف، وصانع ألعاب خبير، ومهندس معماري ومصمم ديكور محترف.';
