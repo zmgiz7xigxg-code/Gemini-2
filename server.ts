@@ -2,7 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import { GoogleGenAI } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -58,17 +58,23 @@ function getAiClient(): GoogleGenAI | null {
       },
     },
   });
-  }
+}
+
 function detectIntent(prompt: string): 'blueprint' | 'photorealistic_image' | 'chat' {
   const p = prompt.toLowerCase();
+
   const blueprintKeywords = [
     'مخطط هندسي',
     'رسم هندسي',
+    'رسمة هندسية',
+    'رسم هندسية',
+    'رسمة شقة',
     'كروكي',
     'مخطط',
     'توزيع مواسير',
     'رسم تخطيطي',
     'خريطة توزيع',
+    'تخطيط شقة',
     'blueprint',
     'schematic',
     'diagram',
@@ -85,12 +91,28 @@ function detectIntent(prompt: string): 'blueprint' | 'photorealistic_image' | 'c
     'اعمل لي صورة',
     'صور لي',
     'صورة',
+    'صور',
     'وريني شكل',
     'تخيل شكل',
+    'اعمل لي حمام',
+    'اعمل لي شقة',
+    'اعمل لي غرفة',
+    'اعمل لي أوضة',
+    'طوب أحمر',
+    'طوب أبيض',
     'طوب',
     'أسمنت',
+    'مدهونة',
+    'دهان',
+    'رتب لي',
+    'ترتيب',
+    'ديكور',
+    'تشطيب',
+    'شاشة',
+    'ثلاجة',
     'فوتوغرافية',
     'واقعية',
+    'بروفيشنال',
     'generate image',
     'draw',
     'create image',
@@ -108,43 +130,48 @@ function detectIntent(prompt: string): 'blueprint' | 'photorealistic_image' | 'c
 async function enhancePromptFor8K(ai: GoogleGenAI, userPrompt: string): Promise<string> {
   try {
     const res = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: `You are an elite 8K photorealistic prompt engineer and architectural/real-world visualizer.
-Translate and expand the user's Arabic/Egyptian or English request into an ultra-detailed, hyper-realistic English photography prompt that strictly obeys EVERY single material, texture, and detail requested by the user.
-Rules:
-- Strictly match the exact materials mentioned by the user: whether red clay bricks ("طوب أحمر"), white limestone/AAC blocks ("طوب أبيض"), gray cement blocks ("طوب أسمنتي"), mud/adobe bricks ("طوب لبن / تراب ومية"), bare concrete, plaster, ceramic tiles, wood, metal, or anything else—never substitute or ignore the requested material.
-- If plumbing, electrical, or layout details are mentioned (such as green PPR pipes, toilet placement, sink, shower, wires), render them accurately and realistically according to the user's description.
-- For any scene (construction, interiors, portraits, products, street scenes, nature), specify professional DSLR camera settings (shot on Sony A7R V, 24mm f/2.8, raw unedited photography), natural real-world lighting, lifelike shadows, authentic surface imperfections, zero CGI/cartoon look, 8K resolution.
-- Output ONLY the final English prompt without quotes or explanations.
+      model: 'gemini-3.5-flash-lite',
+      contents: `You are an elite 8K photorealistic architectural, interior design, and real-world photography prompt engineer.
+Translate and expand the user's Arabic/Egyptian or English request into an ultra-detailed, hyper-realistic English photography prompt that strictly obeys EVERY single material, furniture item, appliance, color, and layout detail requested by the user.
+
+Strict Rules:
+1. Exact Materials: Strictly match every material requested—such as exposed red clay bricks ("طوب أحمر"), white AAC blocks ("طوب أبيض"), cement plaster ("أسمنت / محارة"), painted apartment walls ("شقة مدهونة"), ceramic tiles, marble, wood, or green PPR plumbing pipes. Never substitute unfinished materials with finished ones unless requested.
+2. Exact Appliances & Furniture Placement: If the user asks to arrange or place specific items (e.g., TV screen "شاشة", refrigerator "ثلاجة", sofa, bed, kitchen cabinets, toilet, sink, shower), describe a clean, logical, well-organized architectural layout featuring every single requested item clearly visible in its proper place.
+3. Camera & Realism: Specify professional architectural/interior DSLR photography (shot on Sony A7R V, 24mm tilt-shift wide-angle lens, f/4, raw unedited real-world photo), balanced natural daylight and warm interior lighting, realistic shadows, authentic surface textures, zero CGI/3D cartoon look, ultra-sharp 8K resolution.
+4. Output ONLY the final English prompt without quotes, titles, or explanations.
 
 User Request: "${userPrompt}"`,
     });
     const enhanced = res.text?.trim();
     return enhanced && enhanced.length > 10 ? enhanced : userPrompt;
   } catch {
-    return `${userPrompt}, ultra-realistic 8K photograph, exact requested materials, shot on DSLR, natural lighting, lifelike textures, sharp focus`;
+    return `${userPrompt}, ultra-realistic 8K architectural interior photograph, exact requested materials and appliances, shot on Sony A7R V 24mm lens, natural lighting, lifelike textures, sharp focus`;
   }
 }
+
 async function generateReal8KImage(
   ai: GoogleGenAI,
   enhancedPrompt: string,
 ): Promise<{ base64: string; mimeType: string } | null> {
-  try {
-    const imagenRes = await ai.models.generateImages({
-      model: 'imagen-3.0-generate-002',
-      prompt: enhancedPrompt,
-      config: {
-        numberOfImages: 1,
-        aspectRatio: '4:3',
-        outputMimeType: 'image/jpeg',
-      },
-    });
-    const imgBytes = imagenRes.generatedImages?.[0]?.image?.imageBytes;
-    if (imgBytes) {
-      return { base64: imgBytes, mimeType: 'image/jpeg' };
+  const imagenModels = ['imagen-3.0-generate-002', 'imagen-4.0-generate-001'];
+  for (const model of imagenModels) {
+    try {
+      const imagenRes = await ai.models.generateImages({
+        model,
+        prompt: enhancedPrompt,
+        config: {
+          numberOfImages: 1,
+          aspectRatio: '4:3',
+          outputMimeType: 'image/jpeg',
+        },
+      });
+      const imgBytes = imagenRes.generatedImages?.[0]?.image?.imageBytes;
+      if (imgBytes) {
+        return { base64: imgBytes, mimeType: 'image/jpeg' };
+      }
+    } catch {
+      // try next imagen model
     }
-  } catch {
-    // fallback to gemini-2.5-flash-image
   }
 
   try {
@@ -187,13 +214,14 @@ app.post('/api/chat-stream', async (req, res) => {
   const sendEvent = (payload: Record<string, unknown>) => {
     res.write(`data: ${JSON.stringify(payload)}\n\n`);
   };
+
   try {
     const intent = detectIntent(promptText);
 
     if (intent === 'photorealistic_image') {
       sendEvent({
         type: 'chunk',
-        text: 'جاري تجهيز المشهد الفوتوغرافي وتصويره بدقة 8K واقعية...\n\n',
+        text: 'جاري تجهيز التصميم وتصوير المشهد الفوتوغرافي الاحترافي بدقة 8K...\n\n',
       });
 
       const enhancedPrompt = await enhancePromptFor8K(ai, promptText);
@@ -201,7 +229,7 @@ app.post('/api/chat-stream', async (req, res) => {
 
       if (imageResult) {
         const dataUri = `data:${imageResult.mimeType};base64,${imageResult.base64}`;
-        const markdownOutput = `![صورة واقعية 8K](${dataUri})\n\n**تم التصميم بدقة 8K الواقعية** بناءً على طلبك:\n> *${promptText}*`;
+        const markdownOutput = `![صورة واقعية احترافية 8K](${dataUri})\n\n**تم التصميم بدقة 8K الاحترافية** بناءً على طلبك:\n> *${promptText}*`;
         sendEvent({ type: 'chunk', text: markdownOutput });
         sendEvent({ type: 'done', sources: [], estimatedTokens: 450 });
         res.end();
@@ -209,7 +237,7 @@ app.post('/api/chat-stream', async (req, res) => {
       } else {
         sendEvent({
           type: 'chunk',
-          text: '⚠️ تعذر توليد الصورة الفوتوغرافية حالياً من محرك الصور، سأقوم بشرح التفاصيل لك بدلاً من ذلك:\n\n',
+          text: '⚠️ تعذر توليد الصورة حالياً من محرك الصور (قد يكون بسبب ضغط الطلبات)، سأقوم بشرح التفاصيل الهندسية والترتيب لك بدلاً من ذلك:\n\n',
         });
       }
     }
@@ -217,14 +245,14 @@ app.post('/api/chat-stream', async (req, res) => {
     const creatorName = 'زياد محمد عطية';
     const baseSystemInstruction =
       body.assistantDefinition?.customInstructions ||
-      `أنت مساعد ذكاء اصطناعي متطور اسمك Gmini 2، قام بصنعك وتطويرك المبرمج ${creatorName}.`;
+      `أنت مساعد ذكاء اصطناعي متطور اسمك Gmini 2، قام بصنعك وتطويرك المبرمج ${creatorName}. أنت مبرمج محترف، وصانع ألعاب خبير، ومهندس معماري ومصمم ديكور محترف، تقدم إجابات دقيقة وأكواداً كاملة ومنظمة.`;
 
     const engineeringInstruction =
       intent === 'blueprint'
         ? `\n\n[وضع المخططات الهندسية الاحترافية]:
-المستخدم يطلب مخططاً هندسياً أو توزيعاً دقيقاً.
-1. قدم شرحاً هندسياً دقيقاً بالمقاسات والرموز القياسية (مثل مواسير البارد والساخن PPR، أقطار المواسير بالبوصة، أماكن المحابس، أبعاد القعدة والحوض والدش).
-2. ارسم مخططاً هندسياً واضحاً ومنظماً باستخدام كود SVG احترافي عالي الدقة يوضح أماكن العناصر بوضوح تام.`
+المستخدم يطلب رسماً هندسياً أو مخطط شقة أو توزيعاً دقيقاً.
+1. قدم شرحاً هندسياً دقيقاً بالمقاسات والأبعاد القياسية وتوزيع الغرف والأثاث أو المواسير.
+2. ارسم مخططاً هندسياً واضحاً ومنظماً جداً (2D Architectural Floor Plan / Schematic) باستخدام كود SVG احترافي متكامل الأبعاد والبيانات باللغة العربية بوضوح تام.`
         : '';
 
     const contents = messages.map((m) => {
@@ -247,16 +275,13 @@ app.post('/api/chat-stream', async (req, res) => {
         parts,
       };
     });
-        const modelName =
-      body.thinkingMode === 'deep' ? 'gemini-2.5-pro' : 'gemini-2.5-flash';
+
+    const modelName = 'gemini-3.5-flash-lite';
 
     const config: Record<string, unknown> = {
       systemInstruction: baseSystemInstruction + engineeringInstruction,
+      temperature: 0.4,
     };
-
-    if (body.thinkingMode === 'deep') {
-      config.thinkingConfig = { thinkingLevel: ThinkingLevel.HIGH };
-    }
 
     if (body.useSearch && intent === 'chat') {
       config.tools = [{ googleSearch: {} }];
@@ -287,73 +312,5 @@ app.post('/api/chat-stream', async (req, res) => {
     sendEvent({ type: 'done', sources, estimatedTokens: 350 });
     res.end();
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : 'حدث خطأ غير متوقع في الخادم.';
-    sendEvent({ type: 'error', error: message });
-    res.end();
-  }
-});
-
-app.post('/api/edit-image-8k', async (req, res) => {
-  const ai = getAiClient();
-  if (!ai) {
-    res.status(500).json({ error: 'مفتاح GEMINI_API_KEY غير مضبوط.' });
-    return;
-  }
-
-  try {
-    const { base64Data, mimeType, prompt } = req.body as {
-      base64Data: string;
-      mimeType: string;
-      prompt: string;
-    };
-
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash-image',
-      contents: [
-        {
-          inlineData: {
-            data: base64Data,
-            mimeType: mimeType || 'image/jpeg',
-          },
-        },
-        {
-          text: `Edit and enhance this photo to 8K ultra-realistic DSLR quality: ${prompt}`,
-        },
-      ],
-    });
-
-    const parts = response.candidates?.[0]?.content?.parts ?? [];
-    for (const part of parts) {
-      if (part.inlineData?.data) {
-        res.json({
-          dataUrl: `data:${part.inlineData.mimeType || 'image/png'};base64,${part.inlineData.data}`,
-        });
-        return;
-      }
-    }
-
-    res.status(500).json({ error: 'لم يتمكن المحرك من تعديل الصورة.' });
-  } catch (err) {
-    res.status(500).json({
-      error: err instanceof Error ? err.message : 'فشل تعديل الصورة.',
-    });
-  }
-});
-
-if (process.env.NODE_ENV === 'production' && !process.env.VERCEL) {
-  const distPath = path.join(ROOT_DIR, 'dist');
-  app.use(express.static(distPath));
-  app.get('*', (_req, res) => {
-    res.sendFile(path.join(distPath, 'index.html'));
-  });
-}
-
-if (!process.env.VERCEL) {
-  app.listen(PORT, () => {
-    console.log(`Gmini 2 server running on http://localhost:${PORT}`);
-  });
-}
-
-export default app;
-      
+    const rawMessage =
+         
