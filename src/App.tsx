@@ -270,10 +270,19 @@ export default function App() {
       });
 
       const contentType = response.headers.get('content-type') || '';
-      if (!response.ok || !response.body || !contentType.includes('text/event-stream')) {
-        const errBody = (await response.json().catch(() => ({}))) as { error?: string };
-        throw new Error(errBody.error || 'حدث خطأ أثناء الاتصال بالخدمة.');
-      }
+if (!response.ok || !response.body || !contentType.includes('text/event-stream')) {
+  const rawText = await response.text().catch(() => '');
+  let errorMsg = 'حدث خطأ أثناء الاتصال بالخدمة.';
+  try {
+    const errBody = JSON.parse(rawText) as { error?: string; message?: string };
+    errorMsg = errBody.error || errBody.message || errorMsg;
+  } catch {
+    if (rawText && !rawText.trim().startsWith('<')) {
+      errorMsg = rawText.slice(0, 150);
+    }
+  }
+  throw new Error(errorMsg);
+}
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
