@@ -1,4 +1,4 @@
-import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import { GoogleGenAI } from '@google/genai';
 
 export const config = {
   maxDuration: 60,
@@ -75,7 +75,8 @@ async function generateReal8KImage(ai: GoogleGenAI, enhancedPrompt: string) {
     }
   }
   return null;
-                 }
+}
+
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
@@ -120,7 +121,7 @@ export default async function handler(req: any, res: any) {
 
     const baseSystemInstruction =
       body.assistantDefinition?.customInstructions ||
-      'أنت مساعد ذكاء اصطناعي متطور اسمك Gmini 2، Zeyad Mohammed Atii قام بصنعك وتطويرك المبرمج .';
+      'أنت مساعد ذكاء اصطناعي متطور اسمك Gmini 2، قام بصنعك وتطويرك المبرمج Zeyad Mohammed Atii. أنت أيضاً مبرمج محترف وصانع ألعاب خبير، تكتب أكواداً نظيفة وكاملة وتشرحها بوضوح.';
 
     const engineeringInstruction =
       intent === 'blueprint'
@@ -139,9 +140,14 @@ export default async function handler(req: any, res: any) {
     });
 
     const modelName = 'gemini-3.5-flash-lite';
-    const genConfig: any = { systemInstruction: baseSystemInstruction + engineeringInstruction };
-    genConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW }; genConfig.temperature = 0.3;
-    if (body.useSearch && intent === 'chat') genConfig.tools = [{ googleSearch: {} }];
+    const genConfig: any = {
+      systemInstruction: baseSystemInstruction + engineeringInstruction,
+      temperature: 0.4,
+    };
+
+    if (body.useSearch && intent === 'chat') {
+      genConfig.tools = [{ googleSearch: {} }];
+    }
 
     const stream = await ai.models.generateContentStream({
       model: modelName,
@@ -163,7 +169,12 @@ export default async function handler(req: any, res: any) {
     sendEvent({ type: 'done', sources, estimatedTokens: 350 });
     return res.end();
   } catch (err: any) {
-    sendEvent({ type: 'error', error: err?.message || 'حدث خطأ في الخادم.' });
+    const errorMsg = err?.message || '';
+    if (errorMsg.includes('429') || errorMsg.includes('RESOURCE_EXHAUSTED')) {
+      sendEvent({ type: 'error', error: 'تم الوصول للحد الأقصى للطلبات مؤقتاً، يرجى الانتظار دقيقة والمحاولة مرة أخرى.' });
+    } else {
+      sendEvent({ type: 'error', error: errorMsg || 'حدث خطأ في الخادم.' });
+    }
     return res.end();
   }
-}
+                }
