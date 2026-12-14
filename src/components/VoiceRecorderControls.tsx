@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Loader2, Mic, Square, X } from 'lucide-react';
-import { formatRecordingDuration, normalizeAudioMimeType } from '../utils/zikoLogic';
+import { Mic, Square, X } from 'lucide-react';
+import { formatRecordingDuration } from '../utils/zikoLogic';
 
 interface VoiceRecorderControlsProps {
   disabled: boolean;
@@ -10,19 +10,6 @@ interface VoiceRecorderControlsProps {
   onRecordingStateChange?: (isRecording: boolean) => void;
 }
 
-function blobToBase64(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const result = typeof reader.result === 'string' ? reader.result : '';
-      const commaIndex = result.indexOf(',');
-      resolve(commaIndex >= 0 ? result.slice(commaIndex + 1) : result);
-    };
-    reader.onerror = () => reject(new Error('تعذر قراءة الملف الصوتي.'));
-    reader.readAsDataURL(blob);
-  });
-}
-
 export function VoiceRecorderControls({
   disabled,
   label = 'تحدث',
@@ -30,135 +17,92 @@ export function VoiceRecorderControls({
   onVoiceError,
   onRecordingStateChange,
 }: VoiceRecorderControlsProps) {
-  const [status, setStatus] = useState<'idle' | 'recording' | 'transcribing'>('idle');
+  const [status, setStatus] = useState<'idle' | 'recording'>('idle');
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
-  const [audioLevel, setAudioLevel] = useState(0.2);
 
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const mediaStreamRef = useRef<MediaStream | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
+  const recognitionRef = useRef<any>(null);
   const timerRef = useRef<number | null>(null);
-  const rafRef = useRef<number | null>(null);
-  const audioContextRef = useRef<AudioContext | null>(null);
-  const cancelledRef = useRef(false);
+  const transcriptRef = useRef<string>('');
+  const cancelledRef = useRef<boolean>(false);
 
-  const cleanupMedia = () => {
+  const cleanup = () => {
     if (timerRef.current !== null) {
       window.clearInterval(timerRef.current);
       timerRef.current = null;
     }
-    if (rafRef.current !== null) {
-      window.cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // ignore
+      }
+      recognitionRef.current = null;
     }
-    if (audioContextRef.current) {
-      audioContextRef.current.close().catch(() => {});
-      audioContextRef.current = null;
-    }
-    if (mediaStreamRef.current) {
-      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
-      mediaStreamRef.current = null;
-    }
-    mediaRecorderRef.current = null;
     onRecordingStateChange?.(false);
   };
 
   useEffect(() => {
     return () => {
       cancelledRef.current = true;
-      cleanupMedia();
+      cleanup();
     };
   }, []);
 
-  const startRecording = async () => {
+  const startRecording = () => {
     if (disabled || status !== 'idle') return;
     onVoiceError(null);
 
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-      onVoiceError('المتصفح الحالي لا يدعم التسجيل الصوتي عبر المايكروفون.');
+    const SpeechRecognition =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      onVoiceError('المتصفح الحالي لا يدعم تحويل الصوت لنص. جرب متصفح Chrome.');
       return;
     }
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      mediaStreamRef.current = stream;
-      audioChunksRef.current = [];
+      const recognition = new SpeechRecognition();
+      recognition.lang = 'ar-EG';
+      recognition.continuous = true;
+      recognition.interimResults = true;
+
+      transcriptRef.current = '';
       cancelledRef.current = false;
+      recognitionRef.current = recognition;
 
-      const preferredTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'];
-      const supportedType = preferredTypes.find((t) => MediaRecorder.isTypeSupported(t));
-      const recorder = supportedType
-        ? new MediaRecorder(stream, { mimeType: supportedType })
-        : new MediaRecorder(stream);
+      recognition.onresult = (event: any) => {
+        let fullText = '';
+        for (let i = 0; i < event.results.length; i += 1) {
+          fullText += event.results[i][0].transcript;
+        }
+        transcriptRef.current = fullText;
+      };
 
-      mediaRecorderRef.current = recorder;
+      recognition.onerror = (event: any) => {
+        if (event.error === 'not-allowed') {
+          onVoiceError('يرجى السماح للموقع باستخدام المايكروفون من إعدادات المتصفح.');
+        } else if (event.error === 'no-speech') {
+          onVoiceError('لم يتم التقاط أي صوت، حاول التحدث بوضوح.');
+        } else if (event.error !== 'aborted') {
+          onVoiceError('حدث خطأ في المايكروفون: ' + event.error);
+        }
+        cleanup();
+        setStatus('idle');
+        setElapsedSeconds(0);
+      };
 
-      try {
-        const ctx = new AudioContext();
-        audioContextRef.current = ctx;
-        const source = ctx.createMediaStreamSource(stream);
-        const analyser = ctx.createAnalyser();
-        analyser.fftSize = 64;
-        source.connect(analyser);
-        const data = new Uint8Array(analyser.frequencyBinCount);
+      recognition.onend = () => {
+        const finalText = transcriptRef.current.trim();
+        cleanup();
+        setStatus('idle');
+        setElapsedSeconds(0);
 
-        const tickMeter = () => {
-          analyser.getByteFrequencyData(data);
-          let sum = 0;
-          for (let i = 0; i < data.length; i += 1) {
-            sum += data[i];
-          }
-          const avg = sum / Math.max(1, data.length) / 255;
-          setAudioLevel(Math.min(1, Math.max(0.15, avg * 2.2)));
-          rafRef.current = window.requestAnimationFrame(tickMeter);
-        };
-        rafRef.current = window.requestAnimationFrame(tickMeter);
-      } catch {
-        // Level meter optional
-      }
-
-      recorder.ondataavailable = (event) => {
-        if (event.data && event.data.size > 0) {
-          audioChunksRef.current.push(event.data);
+        if (!cancelledRef.current && finalText) {
+          onTranscribed(finalText);
         }
       };
 
-      recorder.onstop = async () => {
-        const mimeType = normalizeAudioMimeType(recorder.mimeType || 'audio/webm');
-        const chunks = [...audioChunksRef.current];
-        cleanupMedia();
-
-        if (cancelledRef.current || chunks.length === 0) {
-          setStatus('idle');
-          setElapsedSeconds(0);
-          return;
-        }
-
-        setStatus('transcribing');
-        try {
-          const audioBlob = new Blob(chunks, { type: mimeType });
-          const audioBase64 = await blobToBase64(audioBlob);
-          const response = await fetch('/api/transcribe', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ audioBase64, mimeType }),
-          });
-          const payload = (await response.json()) as { text?: string; error?: string };
-          if (!response.ok || !payload.text) {
-            throw new Error(payload.error || 'تعذر تحويل الصوت إلى نص.');
-          }
-          onTranscribed(payload.text);
-        } catch (err) {
-          onVoiceError(
-            err instanceof Error ? err.message : 'حدث خطأ أثناء تحويل التسجيل الصوتي.',
-          );
-        } finally {
-          setStatus('idle');
-          setElapsedSeconds(0);
-        }
-      };
-
-      recorder.start(250);
+      recognition.start();
       setElapsedSeconds(0);
       setStatus('recording');
       onRecordingStateChange?.(true);
@@ -166,33 +110,27 @@ export function VoiceRecorderControls({
       timerRef.current = window.setInterval(() => {
         setElapsedSeconds((prev) => prev + 1);
       }, 1000);
-    } catch (err) {
-      cleanupMedia();
+    } catch {
+      cleanup();
       setStatus('idle');
-      const errName = err instanceof DOMException ? err.name : '';
-      if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
-        onVoiceError('يرجى السماح للموقع باستخدام المايكروفون من إعدادات المتصفح.');
-      } else if (errName === 'NotFoundError') {
-        onVoiceError('لم يتم العثور على مايكروفون متصل بهذا الجهاز.');
-      } else {
-        onVoiceError('تعذر تشغيل المايكروفون حالياً. تأكد من صلاحية المايكروفون.');
-      }
+      onVoiceError('تعذر تشغيل المايكروفون حالياً.');
     }
   };
 
   const stopAndSend = () => {
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-      cancelledRef.current = false;
-      mediaRecorderRef.current.stop();
+    cancelledRef.current = false;
+    if (recognitionRef.current) {
+      recognitionRef.current.stop();
     }
   };
 
   const cancelRecording = () => {
     cancelledRef.current = true;
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-      mediaRecorderRef.current.stop();
+    transcriptRef.current = '';
+    if (recognitionRef.current) {
+      recognitionRef.current.stop();
     } else {
-      cleanupMedia();
+      cleanup();
       setStatus('idle');
       setElapsedSeconds(0);
     }
@@ -201,18 +139,7 @@ export function VoiceRecorderControls({
   if (status === 'recording') {
     return (
       <div className="flex items-center gap-2 rounded-full border border-[#1a73e8]/30 bg-[#d3e3fd] px-3 py-1 dark:border-[#8ab4f8]/30 dark:bg-[#283347]">
-        <div className="flex h-4 items-end gap-0.5" aria-hidden="true">
-          {[0.55, 0.9, 0.7, 1, 0.6].map((factor, idx) => (
-            <span
-              key={idx}
-              className="w-0.5 rounded-full bg-[#1a73e8] transition-transform duration-75 dark:bg-[#8ab4f8]"
-              style={{
-                height: '14px',
-                transform: `scaleY(${Math.max(0.25, Math.min(1, audioLevel * factor))})`,
-              }}
-            />
-          ))}
-        </div>
+        <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-red-500" />
 
         <span className="text-xs font-semibold text-[#041e49] tabular-nums dark:text-[#d3e3fd]">
           {formatRecordingDuration(elapsedSeconds)}
@@ -236,18 +163,6 @@ export function VoiceRecorderControls({
           <Square className="h-3 w-3 fill-current" />
           <span>إرسال</span>
         </button>
-      </div>
-    );
-  }
-
-  if (status === 'transcribing') {
-    return (
-      <div
-        role="status"
-        className="inline-flex items-center gap-1.5 rounded-full bg-[#e7ecf2] px-3 py-1.5 text-xs font-semibold text-[#1f1f1f] dark:bg-[#282a2c] dark:text-[#e3e3e3]"
-      >
-        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#1a73e8] dark:text-[#8ab4f8]" />
-        <span>جارٍ تحويل الصوت...</span>
       </div>
     );
   }
