@@ -138,9 +138,9 @@ export default async function handler(req: any, res: any) {
       return { role: m.role === 'assistant' ? 'model' : 'user', parts };
     });
 
-    const modelName = 'gemini-2.5-flash';
+    const modelName = 'gemini-3.5-flash-lite';
     const genConfig: any = { systemInstruction: baseSystemInstruction + engineeringInstruction };
-    if (body.thinkingMode === 'deep') genConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.HIGH };
+    genConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW }; genConfig.temperature = 0.3;
     if (body.useSearch && intent === 'chat') genConfig.tools = [{ googleSearch: {} }];
 
     const stream = await ai.models.generateContentStream({
