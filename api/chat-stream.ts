@@ -120,7 +120,7 @@ export default async function handler(req: any, res: any) {
 
     const baseSystemInstruction =
       body.assistantDefinition?.customInstructions ||
-      'أنت مساعد ذكاء اصطناعي متطور اسمك Gmini 2، قام بصنعك وتطويرك المبرمج زياد محمد عطية.';
+      'أنت مساعد ذكاء اصطناعي متطور اسمك Gmini 2، Zeyad Mohammed Atii قام بصنعك وتطويرك المبرمج .';
 
     const engineeringInstruction =
       intent === 'blueprint'
@@ -138,7 +138,7 @@ export default async function handler(req: any, res: any) {
       return { role: m.role === 'assistant' ? 'model' : 'user', parts };
     });
 
-    const modelName = 'gemini-3.5-flash-lite';
+    const modelName = 'gemini-2.5-flash';
     const genConfig: any = { systemInstruction: baseSystemInstruction + engineeringInstruction };
     if (body.thinkingMode === 'deep') genConfig.thinkingConfig = { thinkingLevel: ThinkingLevel.HIGH };
     if (body.useSearch && intent === 'chat') genConfig.tools = [{ googleSearch: {} }];
