@@ -48,7 +48,7 @@ export default async function handler(req: any, res: any) {
     });
 
     const stream = await ai.models.generateContentStream({
-      model: 'gemini-2.5-flash',
+            model: 'gemini-3.5-flash-lite',
       contents,
       config: {
         systemInstruction,
