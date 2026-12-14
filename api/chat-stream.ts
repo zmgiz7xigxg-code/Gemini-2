@@ -10,49 +10,23 @@ function getAiClient(): GoogleGenAI | null {
   return new GoogleGenAI({ apiKey });
 }
 
-function isBlueprintRequest(prompt: string): boolean {
-  const p = prompt.toLowerCase();
-  const blueprintKeywords = [
-    'مخطط هندسي', 'رسم هندسي', 'رسمة هندسية', 'رسم هندسية', 'رسمة شقة',
-    'كروكي', 'مخطط', 'تخطيط شقة', 'blueprint', 'schematic', 'floor plan'
-  ];
-  return blueprintKeywords.some((k) => p.includes(k));
-}
-
-function isPhotoRequest(prompt: string): boolean {
-  const p = prompt.toLowerCase();
-  const photoKeywords = [
-    'صورة', 'صور', 'ارسم', 'تصميم', 'وريني شكل', 'تخيل شكل',
-    'حمام', 'شقة', 'غرفة', 'أوضة', 'طوب', 'مواسير', 'ديكور',
-    'رتب', 'ترتيب', 'شاشة', 'ثلاجة', 'فوتوغرافية', 'واقعية',
-    'image', 'photo', 'draw', 'render', '8k'
-  ];
-  return photoKeywords.some((k) => p.includes(k));
-}
-
-async function generatePhotorealisticImageUrl(ai: GoogleGenAI, userPrompt: string): Promise<string> {
-  let engPrompt = userPrompt;
+async function detectImageIntent(
+  ai: GoogleGenAI,
+  prompt: string,
+  hasAttachments: boolean
+): Promise<boolean> {
   try {
-    const promptRes = await ai.models.generateContent({
+    const res = await ai.models.generateContent({
       model: 'gemini-3.5-flash-lite',
-      contents: `Translate and expand this Arabic request into a hyper-realistic, real-world DSLR photograph prompt in English.
-Strictly include EVERY requested detail and material:
-- If red bricks ("طوب أحمر"), describe raw exposed red clay brick walls with mortar.
-- If green PPR pipes ("مواسير خضراء") or toilet ("قعدة"), describe realistic green PPR plumbing pipes mounted neatly on the wall and connected to a white ceramic toilet.
-- If painted apartment ("شقة مدهونة") or appliances ("شاشة وثلاجة"), describe a realistic modern room with painted walls, a wall-mounted flat-screen TV, and a modern refrigerator arranged neatly.
-- Style: Raw unedited real-world photograph, shot on Sony A7R V 24mm wide-angle lens, natural daylight, realistic textures and shadows, 8K resolution, no cartoon or 3D render look.
-Output ONLY the English prompt without quotes: "${userPrompt}"`,
+      contents: `Analyze the user's message and determine if they want to GENERATE a new image/drawing/design OR EDIT/MODIFY an attached image.
+Has attached image: ${hasAttachments}
+User message: "${prompt}"
+Reply with ONLY "YES" if they want to create or edit a visual image, or "NO" if it is a normal text question, coding request, or conversation.`,
     });
-    if (promptRes.text?.trim()) {
-      engPrompt = promptRes.text.trim();
-    }
+    return res.text?.trim().toUpperCase().startsWith('YES') ?? false;
   } catch {
-    // Use original prompt if translation fails
+    return hasAttachments;
   }
-
-  const encodedPrompt = encodeURIComponent(engPrompt);
-  const seed = Math.floor(Math.random() * 1000000);
-  return `https://pollinations.ai{encodedPrompt}?width=1024&height=768&seed=${seed}&nologo=true&model=flux`;
 }
 
 export default async function handler(req: any, res: any) {
@@ -69,6 +43,7 @@ export default async function handler(req: any, res: any) {
   const messages = body.messages ?? [];
   const lastUserMsg = [...messages].reverse().find((m: any) => m.role === 'user');
   const promptText = lastUserMsg?.content ?? '';
+  const attachments = lastUserMsg?.attachments ?? [];
 
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -79,41 +54,52 @@ export default async function handler(req: any, res: any) {
   };
 
   try {
-    if (isBlueprintRequest(promptText)) {
-      sendEvent({ type: 'chunk', text: 'جاري رسم المخطط الهندسي الدقيق...\n\n' });
-      const svgRes = await ai.models.generateContent({
-        model: 'gemini-3.5-flash-lite',
-        contents: `ارسم مخططاً هندسياً معمارياً 2D ملوناً واحترافياً (800x600) بصيغة SVG يوضح بدقة: "${promptText}".
-أخرج كود <svg xmlns="http://w3.org" viewBox="0 0 800 600" width="800" height="600">...</svg> فقط بدون أي علامات markdown وبدون أي نص قبله أو بعده، واكتب المقاسات والبيانات بالعربية بخط واضح.`,
-      });
+    const wantsImage = await detectImageIntent(ai, promptText, attachments.length > 0);
 
-      const svgMatch = (svgRes.text || '').match(/<svg[\s\S]*?<\/svg>/i);
-      if (svgMatch) {
-        const svgBase64 = Buffer.from(svgMatch[0], 'utf-8').toString('base64');
-        const svgDataUri = `data:image/svg+xml;base64,${svgBase64}`;
-        sendEvent({
-          type: 'chunk',
-          text: `![المخطط الهندسي](${svgDataUri})\n\n**تم رسم المخطط الهندسي بناءً على طلبك:**\n> *${promptText}*`,
+    // التوجيه التلقائي لـ Nano Banana Pro لأي طلب صورة أو تعديل
+    if (wantsImage) {
+      sendEvent({ type: 'chunk', text: 'جاري التنفيذ عبر Nano Banana Pro...\n\n' });
+
+      const requestParts: any[] = [];
+      for (const att of attachments) {
+        requestParts.push({
+          inlineData: { mimeType: att.mimeType, data: att.base64Data },
         });
-        sendEvent({ type: 'done', sources: [], estimatedTokens: 400 });
-        return res.end();
       }
-    }
 
-    if (isPhotoRequest(promptText)) {
-      sendEvent({ type: 'chunk', text: 'جاري تصوير المشهد الفوتوغرافي بدقة عالية...\n\n' });
-      const photoUrl = await generatePhotorealisticImageUrl(ai, promptText);
-      sendEvent({
-        type: 'chunk',
-        text: `![صورة فوتوغرافية واقعية](${photoUrl})\n\n**تم تصميم الصورة الفوتوغرافية بناءً على طلبك:**\n> *${promptText}*`,
+      requestParts.push({
+        text:
+          attachments.length > 0
+            ? `Edit and modify the provided image accurately according to this request in ultra-realistic high quality: ${promptText}`
+            : `Generate an ultra-realistic, professional high-resolution image accurately depicting this request: ${promptText}`,
       });
-      sendEvent({ type: 'done', sources: [], estimatedTokens: 400 });
-      return res.end();
+
+      const imgRes = await ai.models.generateContent({
+        model: 'gemini-3-pro-image-preview',
+        contents: requestParts,
+      });
+
+      const parts = imgRes.candidates?.[0]?.content?.parts ?? [];
+      for (const part of parts) {
+        if (part.inlineData?.data) {
+          const mime = part.inlineData.mimeType || 'image/png';
+          const imageDataUri = `data:${mime};base64,${part.inlineData.data}`;
+          sendEvent({
+            type: 'chunk',
+            text: `![تصميم Nano Banana Pro](${imageDataUri})\n\n**تم التصميم بواسطة Nano Banana Pro:**\n> *${promptText}*`,
+          });
+          sendEvent({ type: 'done', sources: [], estimatedTokens: 450 });
+          return res.end();
+        }
+      }
+
+      sendEvent({ type: 'chunk', text: 'لم يتم إرجاع صورة من Nano Banana Pro، جاري الرد نصياً...\n\n' });
     }
 
+    // المحادثة العادية والبرمجة عبر Gemini 3.5 Flash Lite
     const baseInstruction =
       body.assistantDefinition?.customInstructions ||
-      'أنت مساعد ذكاء اصطناعي متطور اسمك Gmini 2، قام بصنعك وتطويرك المبرمج زياد محمد عطية. أنت مبرمج محترف، وصانع ألعاب خبير، ومهندس معماري ومصمم ديكور محترف.';
+      'أنت مساعد ذكاء اصطناعي متطور اسمك Gmini 2، قام بصنعك وتطويرك المبرمج زياد محمد عطية. أنت مبرمج محترف، وصانع ألعاب خبير، ومساعد شامل في كل المجالات.';
 
     const contents = messages.map((m: any) => {
       const parts: any[] = [];
@@ -144,12 +130,7 @@ export default async function handler(req: any, res: any) {
     sendEvent({ type: 'done', sources: [], estimatedTokens: 300 });
     return res.end();
   } catch (err: any) {
-    const msg = err?.message || '';
-    if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED')) {
-      sendEvent({ type: 'error', error: 'انتظر دقيقة واحدة ثم أعد المحاولة.' });
-    } else {
-      sendEvent({ type: 'error', error: msg || 'حدث خطأ في الاتصال.' });
-    }
+    sendEvent({ type: 'error', error: err?.message || 'حدث خطأ أثناء الاتصال بـ Nano Banana Pro.' });
     return res.end();
   }
 }
