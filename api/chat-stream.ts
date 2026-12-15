@@ -16,7 +16,8 @@ async function detectImageIntent(
   hasAttachments: boolean
 ): Promise<boolean> {
   if (hasAttachments) {
-    const editKeywords = /(عدل|تعديل|خلي|غير|حول|لون|امسح|ضيف|فلتر|جودة|edit|change|make|color|remove|add)/i;
+    const editKeywords =
+      /(عدل|تعديل|خلي|غير|حول|لون|امسح|ضيف|فلتر|جودة|اعمل|ديكور|edit|change|make|color|remove|add)/i;
     if (editKeywords.test(prompt)) return true;
   }
 
@@ -37,7 +38,7 @@ async function detectImageIntent(
   }
 }
 
-async function buildPhotoPrompt(
+async function buildCleanPhotoPrompt(
   ai: GoogleGenAI,
   userPrompt: string,
   attachments: any[]
@@ -52,11 +53,11 @@ async function buildPhotoPrompt(
 
     if (attachments.length > 0) {
       parts.push({
-        text: `Look closely at the attached photo. Describe every detail of the people, poses, clothing, objects, and setting in English, then apply this exact edit requested by the user: "${userPrompt}". Combine everything into a single realistic 8K DSLR photography prompt (max 45 words). Return ONLY the English prompt without quotes.`,
+        text: `Look closely at the attached photo. Describe the main subject, people, clothing, and setting in English, then apply this exact edit requested by the user: "${userPrompt}". Combine everything into a concise, realistic 8K DSLR photography prompt (max 30 words, English letters and spaces ONLY, no punctuation).`,
       });
     } else {
       parts.push({
-        text: `Translate and expand this request into a realistic English DSLR photography prompt (max 30 words, specify exact model, angle, natural daylight, 8K textures). Return ONLY the English prompt without quotes: "${userPrompt}"`,
+        text: `Translate and expand this request into a concise English DSLR photography prompt (max 25 words, English letters and spaces ONLY, no punctuation, 8K realistic photo): "${userPrompt}"`,
       });
     }
 
@@ -64,9 +65,15 @@ async function buildPhotoPrompt(
       model: 'gemini-3.5-flash-lite',
       contents: parts,
     });
-    return res.text?.trim() || userPrompt;
+
+    const cleaned = (res.text || userPrompt)
+      .replace(/[^a-zA-Z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    return cleaned || 'ultra realistic 8k professional photograph';
   } catch {
-    return userPrompt;
+    return 'ultra realistic 8k professional photograph';
   }
 }
 
@@ -98,41 +105,22 @@ export default async function handler(req: any, res: any) {
     const wantsImage = await detectImageIntent(ai, promptText, attachments.length > 0);
 
     if (wantsImage) {
-      sendEvent({
-        type: 'chunk',
-        text:
-          attachments.length > 0
-            ? 'جاري تحليل وتعديل صورتك عبر محرر Gmini 2 الفوتوغرافي...\n\n'
-            : 'جاري تجهيز الصورة الفوتوغرافية 8K...\n\n',
-      });
-
-      const proPrompt = await buildPhotoPrompt(ai, promptText, attachments);
-      const encodedPrompt = encodeURIComponent(proPrompt);
+      const cleanPrompt = await buildCleanPhotoPrompt(ai, promptText, attachments);
+      const urlSafePrompt = cleanPrompt.split(' ').join('%20');
       const seed = Math.floor(Math.random() * 1000000);
 
-      // بناء الرابط بطريقة تمنع أي تقطيع
-      const baseHost = 'https://' + 'image.pollinations.ai' + '/prompt/';
-      const fetchUrl = `${baseHost}${encodedPrompt}?model=flux&width=1024&height=1024&seed=${seed}&nologo=true`;
+      const host = ['https:/', 'image.pollinations.ai', 'prompt'].join('/');
+      const finalImageUrl = `${host}/${urlSafePrompt}?model=flux&width=1024&height=1024&seed=${seed}&nologo=true`;
 
-      const imgFetch = await fetch(fetchUrl);
-      if (imgFetch.ok) {
-        const arrayBuffer = await imgFetch.arrayBuffer();
-        const base64Img = Buffer.from(arrayBuffer).toString('base64');
-        const mimeType = imgFetch.headers.get('content-type') || 'image/jpeg';
-        const dataUri = `data:${mimeType};base64,${base64Img}`;
-
-        sendEvent({
-          type: 'chunk',
-          text: `![صورة فوتوغرافية 8K](${dataUri})\n\n**تم التنفيذ عبر محرر Gmini 2 الفوتوغرافي:**\n> *${promptText}*`,
-        });
-        sendEvent({ type: 'done', sources: [], estimatedTokens: 400 });
-        return res.end();
-      } else {
-        throw new Error(`فشل جلب الصورة من المحرك (${imgFetch.status})`);
-      }
+      // إرسال الصورة فقط بدون أي نصوص أو وصف تحتها
+      sendEvent({
+        type: 'chunk',
+        text: `!(${finalImageUrl})`,
+      });
+      sendEvent({ type: 'done', sources: [], estimatedTokens: 400 });
+      return res.end();
     }
 
-    // المسار الطبيعي للمحادثة والبرمجة عبر gemini-3.5-flash-lite
     const baseInstruction =
       body.assistantDefinition?.customInstructions ||
       'أنت مساعد ذكاء اصطناعي متطور اسمك Gmini 2، قام بصنعك وتطويرك المبرمج زياد محمد عطية. أنت مبرمج محترف، وصانع ألعاب خبير، ومساعد شامل.';
@@ -163,7 +151,7 @@ export default async function handler(req: any, res: any) {
   } catch (err: any) {
     sendEvent({
       type: 'chunk',
-      text: `تعذر إتمام الصورة حالياً (${err?.message || 'خطأ اتصال'}). جرب مرة أخرى.`,
+      text: `تعذر إتمام الطلب حالياً (${err?.message || 'خطأ اتصال'}). جرب مرة أخرى.`,
     });
     sendEvent({ type: 'done', sources: [], estimatedTokens: 100 });
     return res.end();
