@@ -15,10 +15,17 @@ async function detectImageIntent(
   prompt: string,
   hasAttachments: boolean
 ): Promise<boolean> {
+  // فحص سريع للكلمات المفتاحية بالعربية والمصرية والإنجليزية قبل سؤال الموديل
+  const imageKeywords =
+    /(صورة|صور|صوره|ارسم|رسم|صمم|تصميم|عدل|تعديل|توليد|جيب لي|هات لي|وريني|generate|create|draw|edit|photo|image|picture)/i;
+  if (imageKeywords.test(prompt)) {
+    return true;
+  }
+
   try {
     const res = await ai.models.generateContent({
       model: 'gemini-3.5-flash-lite',
-      contents: `Does the user want to CREATE a new image/drawing OR EDIT/ENHANCE an attached image? Has attachment: ${hasAttachments}. Message: "${prompt}". Reply ONLY "YES" or "NO".`,
+      contents: `Does the user want to see, find, create a new image/photo OR edit an attached image (even in Egyptian Arabic like "جيب لي صورة" or "وريني")? Has attachment: ${hasAttachments}. Message: "${prompt}". Reply ONLY "YES" or "NO".`,
     });
     return res.text?.trim().toUpperCase().startsWith('YES') ?? false;
   } catch {
@@ -30,7 +37,7 @@ async function enhancePhotoPrompt(ai: GoogleGenAI, userPrompt: string): Promise<
   try {
     const res = await ai.models.generateContent({
       model: 'gemini-3.5-flash-lite',
-      contents: `Translate and expand this image request into a single detailed English photography prompt (camera lens, cinematic lighting, 8K ultra-realistic DSLR details). Return ONLY the English prompt without quotes or explanations: "${userPrompt}"`,
+      contents: `Translate and expand this request into a single detailed English photography prompt (exact car/object model, camera lens, cinematic natural lighting, 8K ultra-realistic DSLR photo). Return ONLY the English prompt without quotes or explanations: "${userPrompt}"`,
     });
     return res.text?.trim() || userPrompt;
   } catch {
@@ -66,9 +73,9 @@ export default async function handler(req: any, res: any) {
     const wantsImage = await detectImageIntent(ai, promptText, attachments.length > 0);
 
     if (wantsImage) {
-      sendEvent({ type: 'chunk', text: 'جاري معالجة الصورة بمحرر الصور الفوتوغرافي...\n\n' });
+      sendEvent({ type: 'chunk', text: 'جاري تجهيز الصورة الفوتوغرافية 8K...\n\n' });
 
-      // 1. المحاولة الأولى: استخدام موديل جوجل المجاني الداعم لتعديل وتوليد الصور (gemini-2.0-flash-exp)
+      // 1. محاولة التعديل أو التوليد عبر موديل جوجل المجاني (gemini-2.0-flash-exp)
       try {
         const requestParts: any[] = [];
         for (const att of attachments) {
@@ -81,7 +88,7 @@ export default async function handler(req: any, res: any) {
           text:
             attachments.length > 0
               ? `Edit and retouch this photograph professionally in ultra-realistic 8K DSLR quality according to this instruction: ${promptText}`
-              : `Generate an ultra-realistic, professional 8K DSLR photograph: ${promptText}`,
+              : `Generate an ultra-realistic, professional 8K DSLR photograph showing: ${promptText}`,
         });
 
         const imgRes = await ai.models.generateContent({
@@ -100,7 +107,7 @@ export default async function handler(req: any, res: any) {
               const dataUri = `data:${mime};base64,${part.inlineData.data}`;
               sendEvent({
                 type: 'chunk',
-                text: `![صورة معدلة](${dataUri})\n\n**تم التعديل عبر محرر Gmini 2 الفوتوغرافي:**\n> *${promptText}*`,
+                text: `![صورة فوتوغرافية](${dataUri})\n\n**تم التنفيذ عبر محرر Gmini 2 الفوتوغرافي:**\n> *${promptText}*`,
               });
               sendEvent({ type: 'done', sources: [], estimatedTokens: 450 });
               return res.end();
@@ -111,7 +118,7 @@ export default async function handler(req: any, res: any) {
         console.warn('Fallback to Flux engine:', freeModelErr);
       }
 
-      // 2. المحاولة الثانية (البديل المجاني غير المحدود): محرك Flux الفوتوغرافي مع تحسين الوصف عبر gemini-3.5-flash-lite
+      // 2. البديل المجاني غير المحدود: محرك Flux الفوتوغرافي بالرابط الصحيح
       if (attachments.length === 0) {
         const proPrompt = await enhancePhotoPrompt(ai, promptText);
         const encodedPrompt = encodeURIComponent(proPrompt);
