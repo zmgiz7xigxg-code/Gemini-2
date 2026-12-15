@@ -1,5 +1,5 @@
 import { useEffect, useState, Fragment } from 'react';
-import { Check, Code2, Copy, Download, Maximize2, Play } from 'lucide-react';
+import { Check, Code2, Copy, Download, Maximize2, Play, X } from 'lucide-react';
 import { isPreviewableHtmlBlock, sanitizeExternalUrl } from '../utils/zikoLogic';
 import { CanvasPreviewModal, downloadHtmlArtifact } from './CanvasPreviewModal';
 
@@ -8,6 +8,114 @@ import type { UILanguageCode } from '../types/chat';
 interface MarkdownRendererProps {
   content: string;
   uiLanguage?: UILanguageCode;
+}
+
+function GeneratedImageCard({
+  src,
+  alt,
+  uiLanguage = 'ar',
+}: {
+  src: string;
+  alt: string;
+  uiLanguage?: UILanguageCode;
+}) {
+  const isAr = uiLanguage === 'ar';
+  const [isLoaded, setIsLoaded] = useState(false);
+  const [hasError, setHasError] = useState(false);
+  const [isZoomed, setIsZoomed] = useState(false);
+
+  const handleDownload = async () => {
+    try {
+      const response = await fetch(src);
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = `Gmini2-Photo-${Date.now()}.jpg`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(blobUrl);
+    } catch {
+      window.open(src, '_blank', 'noopener,noreferrer');
+    }
+  };
+
+  if (hasError) {
+    return (
+      <div className="my-2 rounded-2xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+        {isAr
+          ? 'تعذر تحميل الصورة بسبب ضغط الشبكة، أعد إرسال الطلب مرة أخرى.'
+          : 'Failed to load image, please try again.'}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div className="group relative my-2 inline-block max-w-full overflow-hidden rounded-2xl border border-[#e0e3e7] bg-[#f8fafd] shadow-sm dark:border-[#333537] dark:bg-[#1e1f20]">
+        {!isLoaded && (
+          <div className="flex h-64 w-72 animate-pulse items-center justify-center bg-[#eef2f6] text-xs font-medium text-[#5f6368] dark:bg-[#282a2c] dark:text-[#9aa0a6]">
+            {isAr ? 'جاري رسم الصورة 8K...' : 'Generating 8K image...'}
+          </div>
+        )}
+
+        <img
+          src={src}
+          alt={alt || 'Gmini 2 Photo'}
+          onLoad={() => setIsLoaded(true)}
+          onError={() => setHasError(true)}
+          onClick={() => setIsZoomed(true)}
+          className={`max-h-[420px] w-auto cursor-zoom-in rounded-2xl object-contain transition-opacity duration-300 ${
+            isLoaded ? 'opacity-100' : 'h-0 w-0 opacity-0'
+          }`}
+        />
+
+        {isLoaded && (
+          <div className="absolute bottom-2.5 left-2.5 flex items-center gap-1.5 rounded-full bg-black/65 px-2.5 py-1.5 text-white backdrop-blur-md">
+            <button
+              type="button"
+              onClick={() => setIsZoomed(true)}
+              className="inline-flex items-center gap-1 text-xs font-medium hover:text-blue-300"
+              title={isAr ? 'تكبير الصورة' : 'Zoom image'}
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+            </button>
+            <span className="text-white/30">|</span>
+            <button
+              type="button"
+              onClick={handleDownload}
+              className="inline-flex items-center gap-1 text-xs font-medium hover:text-emerald-300"
+              title={isAr ? 'تحميل الصورة' : 'Download image'}
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>{isAr ? 'حفظ' : 'Save'}</span>
+            </button>
+          </div>
+        )}
+      </div>
+
+      {isZoomed && (
+        <div
+          onClick={() => setIsZoomed(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 backdrop-blur-sm"
+        >
+          <button
+            type="button"
+            onClick={() => setIsZoomed(false)}
+            className="absolute top-4 right-4 rounded-full bg-white/15 p-2 text-white hover:bg-white/25"
+          >
+            <X className="h-6 w-6" />
+          </button>
+          <img
+            src={src}
+            alt={alt || 'Gmini 2 Photo'}
+            className="max-h-[90vh] max-w-[95vw] rounded-xl object-contain shadow-2xl"
+          />
+        </div>
+      )}
+    </>
+  );
 }
 
 function renderInlineFormatting(text: string): React.ReactNode[] {
@@ -169,161 +277,4 @@ function CodeBlock({
             ) : (
               <Copy className="h-3.5 w-3.5" />
             )}
-            <span>{copied ? (isAr ? 'تم النسخ' : 'Copied') : isAr ? 'نسخ' : 'Copy'}</span>
-          </button>
-        </div>
-      </div>
-
-      {canPreview && showInlinePreview ? (
-        <div className="bg-white">
-          <iframe
-            title="Live interactive canvas preview"
-            srcDoc={code}
-            sandbox="allow-scripts"
-            className="h-[420px] w-full border-0 bg-white"
-          />
-        </div>
-      ) : (
-        <pre className="overflow-x-auto p-4 font-mono text-[13px] leading-relaxed text-[#1f1f1f] dark:text-[#e3e3e3]">
-          <code>{code}</code>
-        </pre>
-      )}
-    </div>
-  );
-}
-
-export function MarkdownRenderer({ content, uiLanguage = 'ar' }: MarkdownRendererProps) {
-  const [modalHtmlCode, setModalHtmlCode] = useState<string | null>(null);
-
-  const blocks: Array<
-    | { type: 'code'; language: string; text: string; isClosed: boolean }
-    | { type: 'text'; text: string }
-  > = [];
-  const codeBlockRegex = /```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g;
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-
-  while ((match = codeBlockRegex.exec(content)) !== null) {
-    if (match.index > lastIndex) {
-      blocks.push({ type: 'text', text: content.slice(lastIndex, match.index) });
-    }
-    blocks.push({
-      type: 'code',
-      language: match[1] || '',
-      text: match[2].replace(/\n$/, ''),
-      isClosed: true,
-    });
-    lastIndex = codeBlockRegex.lastIndex;
-  }
-
-  if (lastIndex < content.length) {
-    const remaining = content.slice(lastIndex);
-    const openFenceMatch = /^```([a-zA-Z0-9_-]*)\n([\s\S]*)$/.exec(remaining.trimStart());
-    if (openFenceMatch) {
-      blocks.push({
-        type: 'code',
-        language: openFenceMatch[1] || '',
-        text: openFenceMatch[2],
-        isClosed: false,
-      });
-    } else {
-      blocks.push({ type: 'text', text: remaining });
-    }
-  }
-
-  return (
-    <>
-      <div className="space-y-3 text-[15px] leading-7 text-[#1f1f1f] dark:text-[#e3e3e3]">
-        {blocks.map((block, blockIdx) => {
-          if (block.type === 'code') {
-            return (
-              <CodeBlock
-                key={`code-${blockIdx}`}
-                language={block.language}
-                code={block.text}
-                isClosed={block.isClosed}
-                uiLanguage={uiLanguage}
-                onExpandPreview={setModalHtmlCode}
-              />
-            );
-          }
-
-          const lines = block.text.split('\n');
-          const elements: React.ReactNode[] = [];
-          let listItems: string[] = [];
-          let orderedItems: string[] = [];
-
-          const flushLists = (keyPrefix: string) => {
-            if (listItems.length > 0) {
-              elements.push(
-                <ul key={`${keyPrefix}-ul`} className="my-2 list-disc space-y-1.5 ps-6">
-                  {listItems.map((item, idx) => (
-                    <li key={idx}>{renderInlineFormatting(item)}</li>
-                  ))}
-                </ul>,
-              );
-              listItems = [];
-            }
-            if (orderedItems.length > 0) {
-              elements.push(
-                <ol key={`${keyPrefix}-ol`} className="my-2 list-decimal space-y-1.5 ps-6">
-                  {orderedItems.map((item, idx) => (
-                    <li key={idx}>{renderInlineFormatting(item)}</li>
-                  ))}
-                </ol>,
-              );
-              orderedItems = [];
-            }
-          };
-
-          lines.forEach((rawLine, lineIdx) => {
-            const line = rawLine.trimEnd();
-            const bulletMatch = /^\s*[-*•]\s+(.+)$/.exec(line);
-            const orderedMatch = /^\s*\d+\.\s+(.+)$/.exec(line);
-            const headingMatch = /^(#{1,3})\s+(.+)$/.exec(line);
-
-            if (bulletMatch) {
-              if (orderedItems.length > 0) flushLists(`b-${blockIdx}-${lineIdx}`);
-              listItems.push(bulletMatch[1]);
-            } else if (orderedMatch) {
-              if (listItems.length > 0) flushLists(`o-${blockIdx}-${lineIdx}`);
-              orderedItems.push(orderedMatch[1]);
-            } else {
-              flushLists(`t-${blockIdx}-${lineIdx}`);
-              if (headingMatch) {
-                const level = headingMatch[1].length;
-                const headingClass =
-                  level === 1
-                    ? 'mt-4 mb-1 text-lg font-bold text-[#1f1f1f] dark:text-white'
-                    : level === 2
-                      ? 'mt-3.5 mb-1 text-base font-bold text-[#1f1f1f] dark:text-white'
-                      : 'mt-3 mb-0.5 text-[15px] font-semibold text-[#1f1f1f] dark:text-white';
-                elements.push(
-                  <h3 key={`h-${blockIdx}-${lineIdx}`} className={headingClass}>
-                    {renderInlineFormatting(headingMatch[2])}
-                  </h3>,
-                );
-              } else if (line.trim().length > 0) {
-                elements.push(
-                  <p key={`p-${blockIdx}-${lineIdx}`} className="leading-7">
-                    {renderInlineFormatting(line)}
-                  </p>,
-                );
-              }
-            }
-          });
-
-          flushLists(`end-${blockIdx}`);
-
-          return <Fragment key={`txt-${blockIdx}`}>{elements}</Fragment>;
-        })}
-      </div>
-
-      <CanvasPreviewModal
-        code={modalHtmlCode}
-        uiLanguage={uiLanguage}
-        onClose={() => setModalHtmlCode(null)}
-      />
-    </>
-  );
-}
+            
