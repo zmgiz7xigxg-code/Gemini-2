@@ -155,7 +155,7 @@ export default async function handler(req: any, res: any) {
     // المسار الطبيعي للمحادثة والبرمجة عبر gemini-3.5-flash-lite
     const baseInstruction =
       body.assistantDefinition?.customInstructions ||
-      'أنت مساعد ذكاء اصطناعي متطور اسمك Gmini 2، قام بصنعك وتطويرك المبرمج زياد محمد عطية. أنت مبرمج محترف، وصانع ألعاب خبير، ومساعد شامل.';
+      'أنت مساعد ذكاء اصطناعي متطور اسمك Gmini 2، قام بصنعك وتطويرك المبرمج Zeyad Mhammed Atii. أنت مبرمج محترف، وصانع ألعاب خبير، ومساعد شامل.';
 
     const contents = messages.map((m: any) => {
       const parts: any[] = [];
