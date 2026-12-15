@@ -15,7 +15,6 @@ async function detectImageIntent(
   prompt: string,
   hasAttachments: boolean
 ): Promise<boolean> {
-  // فحص سريع للكلمات المفتاحية بالعربية والمصرية والإنجليزية قبل سؤال الموديل
   const imageKeywords =
     /(صورة|صور|صوره|ارسم|رسم|صمم|تصميم|عدل|تعديل|توليد|جيب لي|هات لي|وريني|generate|create|draw|edit|photo|image|picture)/i;
   if (imageKeywords.test(prompt)) {
@@ -25,7 +24,7 @@ async function detectImageIntent(
   try {
     const res = await ai.models.generateContent({
       model: 'gemini-3.5-flash-lite',
-      contents: `Does the user want to see, find, create a new image/photo OR edit an attached image (even in Egyptian Arabic like "جيب لي صورة" or "وريني")? Has attachment: ${hasAttachments}. Message: "${prompt}". Reply ONLY "YES" or "NO".`,
+      contents: `Does the user want to see, find, create a new image/photo OR edit an attached image? Has attachment: ${hasAttachments}. Message: "${prompt}". Reply ONLY "YES" or "NO".`,
     });
     return res.text?.trim().toUpperCase().startsWith('YES') ?? false;
   } catch {
@@ -37,7 +36,7 @@ async function enhancePhotoPrompt(ai: GoogleGenAI, userPrompt: string): Promise<
   try {
     const res = await ai.models.generateContent({
       model: 'gemini-3.5-flash-lite',
-      contents: `Translate and expand this request into a single detailed English photography prompt (exact car/object model, camera lens, cinematic natural lighting, 8K ultra-realistic DSLR photo). Return ONLY the English prompt without quotes or explanations: "${userPrompt}"`,
+      contents: `Translate and expand this request into a concise, realistic English DSLR photography prompt (max 25 words, specify exact model, angle, natural daylight, realistic textures). Return ONLY the English text without quotes: "${userPrompt}"`,
     });
     return res.text?.trim() || userPrompt;
   } catch {
@@ -75,7 +74,7 @@ export default async function handler(req: any, res: any) {
     if (wantsImage) {
       sendEvent({ type: 'chunk', text: 'جاري تجهيز الصورة الفوتوغرافية 8K...\n\n' });
 
-      // 1. محاولة التعديل أو التوليد عبر موديل جوجل المجاني (gemini-2.0-flash-exp)
+      // 1. المحاولة الأولى: موديل جوجل المجاني لتعديل وتوليد الصور (gemini-2.0-flash-exp)
       try {
         const requestParts: any[] = [];
         for (const att of attachments) {
@@ -118,24 +117,36 @@ export default async function handler(req: any, res: any) {
         console.warn('Fallback to Flux engine:', freeModelErr);
       }
 
-      // 2. البديل المجاني غير المحدود: محرك Flux الفوتوغرافي بالرابط الصحيح
+      // 2. المحاولة الثانية: جلب الصورة من محرك Flux وتحويلها إلى Base64 داخل السيرفر لتظهر فوراً في الشات
       if (attachments.length === 0) {
-        const proPrompt = await enhancePhotoPrompt(ai, promptText);
-        const encodedPrompt = encodeURIComponent(proPrompt);
-        const seed = Math.floor(Math.random() * 1000000);
-        const imageUrl = `https://pollinations.ai{encodedPrompt}?model=flux&width=1024&height=1024&seed=${seed}&nologo=true`;
+        try {
+          const proPrompt = await enhancePhotoPrompt(ai, promptText);
+          const encodedPrompt = encodeURIComponent(proPrompt);
+          const seed = Math.floor(Math.random() * 1000000);
+          const fetchUrl = `https://pollinations.ai{encodedPrompt}?model=flux&width=1024&height=1024&seed=${seed}&nologo=true`;
 
-        sendEvent({
-          type: 'chunk',
-          text: `![صورة فوتوغرافية 8K](${imageUrl})\n\n**تم الإنشاء بجودة فوتوغرافية (Flux 8K):**\n> *${promptText}*`,
-        });
-        sendEvent({ type: 'done', sources: [], estimatedTokens: 350 });
-        return res.end();
+          const imgFetch = await fetch(fetchUrl);
+          if (imgFetch.ok) {
+            const arrayBuffer = await imgFetch.arrayBuffer();
+            const base64Img = Buffer.from(arrayBuffer).toString('base64');
+            const mimeType = imgFetch.headers.get('content-type') || 'image/jpeg';
+            const dataUri = `data:${mimeType};base64,${base64Img}`;
+
+            sendEvent({
+              type: 'chunk',
+              text: `![صورة فوتوغرافية 8K](${dataUri})\n\n**تم الإنشاء بجودة فوتوغرافية (Flux 8K):**\n> *${promptText}*`,
+            });
+            sendEvent({ type: 'done', sources: [], estimatedTokens: 350 });
+            return res.end();
+          }
+        } catch (fluxErr) {
+          console.error('Flux fetch error:', fluxErr);
+        }
       }
 
       sendEvent({
         type: 'chunk',
-        text: 'حدث ضغط مؤقت على محرر الصور المجاني أثناء تعديل صورتك، جرب إرسالها مرة أخرى بعد ثوانٍ.\n\n',
+        text: 'حدث ضغط مؤقت على محرر الصور المجاني، حاول إرسال طلبك مرة أخرى بعد ثوانٍ.\n\n',
       });
       sendEvent({ type: 'done', sources: [], estimatedTokens: 100 });
       return res.end();
