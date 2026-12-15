@@ -18,11 +18,23 @@ async function detectImageIntent(
   try {
     const res = await ai.models.generateContent({
       model: 'gemini-3.5-flash-lite',
-      contents: `Does the user want to CREATE a new image/drawing OR EDIT an attached image? Has attachment: ${hasAttachments}. Message: "${prompt}". Reply ONLY "YES" or "NO".`,
+      contents: `Does the user want to CREATE a new image/drawing OR EDIT/ENHANCE an attached image? Has attachment: ${hasAttachments}. Message: "${prompt}". Reply ONLY "YES" or "NO".`,
     });
     return res.text?.trim().toUpperCase().startsWith('YES') ?? false;
   } catch {
     return hasAttachments;
+  }
+}
+
+async function enhancePhotoPrompt(ai: GoogleGenAI, userPrompt: string): Promise<string> {
+  try {
+    const res = await ai.models.generateContent({
+      model: 'gemini-3.5-flash-lite',
+      contents: `Translate and expand this image request into a single detailed English photography prompt (camera lens, cinematic lighting, 8K ultra-realistic DSLR details). Return ONLY the English prompt without quotes or explanations: "${userPrompt}"`,
+    });
+    return res.text?.trim() || userPrompt;
+  } catch {
+    return userPrompt;
   }
 }
 
@@ -54,46 +66,75 @@ export default async function handler(req: any, res: any) {
     const wantsImage = await detectImageIntent(ai, promptText, attachments.length > 0);
 
     if (wantsImage) {
-      sendEvent({ type: 'chunk', text: 'جاري التنفيذ عبر Nano Banana Pro...\n\n' });
+      sendEvent({ type: 'chunk', text: 'جاري معالجة الصورة بمحرر الصور الفوتوغرافي...\n\n' });
 
-      const requestParts: any[] = [];
-      for (const att of attachments) {
+      // 1. المحاولة الأولى: استخدام موديل جوجل المجاني الداعم لتعديل وتوليد الصور (gemini-2.0-flash-exp)
+      try {
+        const requestParts: any[] = [];
+        for (const att of attachments) {
+          requestParts.push({
+            inlineData: { mimeType: att.mimeType, data: att.base64Data },
+          });
+        }
+
         requestParts.push({
-          inlineData: { mimeType: att.mimeType, data: att.base64Data },
+          text:
+            attachments.length > 0
+              ? `Edit and retouch this photograph professionally in ultra-realistic 8K DSLR quality according to this instruction: ${promptText}`
+              : `Generate an ultra-realistic, professional 8K DSLR photograph: ${promptText}`,
         });
-      }
 
-      requestParts.push({
-        text:
-          attachments.length > 0
-            ? `Edit and modify this image accurately in ultra-realistic 8K quality: ${promptText}`
-            : `Create an ultra-realistic, professional 8K DSLR photograph: ${promptText}`,
-      });
+        const imgRes = await ai.models.generateContent({
+          model: 'gemini-2.0-flash-exp',
+          contents: requestParts,
+          config: {
+            responseModalities: ['TEXT', 'IMAGE'],
+          },
+        });
 
-      const imgRes = await ai.models.generateContent({
-        model: 'gemini-3-pro-image-preview',
-        contents: requestParts,
-      });
-
-      const candidates = imgRes.candidates;
-      if (candidates && candidates.length > 0 && candidates[0].content?.parts) {
-        for (const part of candidates[0].content.parts) {
-          if (part.inlineData?.data) {
-            const mime = part.inlineData.mimeType || 'image/png';
-            const dataUri = `data:${mime};base64,${part.inlineData.data}`;
-            sendEvent({
-              type: 'chunk',
-              text: `![تصميم Nano Banana Pro](${dataUri})\n\n**تم التصميم بواسطة Nano Banana Pro:**\n> *${promptText}*`,
-            });
-            sendEvent({ type: 'done', sources: [], estimatedTokens: 450 });
-            return res.end();
+        const candidates = imgRes.candidates;
+        if (candidates && candidates.length > 0 && candidates[0].content?.parts) {
+          for (const part of candidates[0].content.parts) {
+            if (part.inlineData?.data) {
+              const mime = part.inlineData.mimeType || 'image/png';
+              const dataUri = `data:${mime};base64,${part.inlineData.data}`;
+              sendEvent({
+                type: 'chunk',
+                text: `![صورة معدلة](${dataUri})\n\n**تم التعديل عبر محرر Gmini 2 الفوتوغرافي:**\n> *${promptText}*`,
+              });
+              sendEvent({ type: 'done', sources: [], estimatedTokens: 450 });
+              return res.end();
+            }
           }
         }
+      } catch (freeModelErr) {
+        console.warn('Fallback to Flux engine:', freeModelErr);
       }
 
-      sendEvent({ type: 'chunk', text: 'لم يتم إرجاع صورة من Nano Banana Pro، جاري الرد نصياً...\n\n' });
+      // 2. المحاولة الثانية (البديل المجاني غير المحدود): محرك Flux الفوتوغرافي مع تحسين الوصف عبر gemini-3.5-flash-lite
+      if (attachments.length === 0) {
+        const proPrompt = await enhancePhotoPrompt(ai, promptText);
+        const encodedPrompt = encodeURIComponent(proPrompt);
+        const seed = Math.floor(Math.random() * 1000000);
+        const imageUrl = `https://pollinations.ai{encodedPrompt}?model=flux&width=1024&height=1024&seed=${seed}&nologo=true`;
+
+        sendEvent({
+          type: 'chunk',
+          text: `![صورة فوتوغرافية 8K](${imageUrl})\n\n**تم الإنشاء بجودة فوتوغرافية (Flux 8K):**\n> *${promptText}*`,
+        });
+        sendEvent({ type: 'done', sources: [], estimatedTokens: 350 });
+        return res.end();
+      }
+
+      sendEvent({
+        type: 'chunk',
+        text: 'حدث ضغط مؤقت على محرر الصور المجاني أثناء تعديل صورتك، جرب إرسالها مرة أخرى بعد ثوانٍ.\n\n',
+      });
+      sendEvent({ type: 'done', sources: [], estimatedTokens: 100 });
+      return res.end();
     }
 
+    // المسار الطبيعي للمحادثة والبرمجة عبر gemini-3.5-flash-lite
     const baseInstruction =
       body.assistantDefinition?.customInstructions ||
       'أنت مساعد ذكاء اصطناعي متطور اسمك Gmini 2، قام بصنعك وتطويرك المبرمج زياد محمد عطية. أنت مبرمج محترف، وصانع ألعاب خبير، ومساعد شامل.';
