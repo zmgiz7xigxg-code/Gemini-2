@@ -1,4 +1,4 @@
-import { useEffect, useState, Fragment } from 'react';
+import React, { useEffect, useState, Fragment } from 'react';
 import { Check, Code2, Copy, Download, Maximize2, Play, X } from 'lucide-react';
 import { isPreviewableHtmlBlock, sanitizeExternalUrl } from '../utils/zikoLogic';
 import { CanvasPreviewModal, downloadHtmlArtifact } from './CanvasPreviewModal';
