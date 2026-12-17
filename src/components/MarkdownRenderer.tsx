@@ -472,5 +472,196 @@ export function MarkdownRenderer({
 }
 
 export default MarkdownRenderer;
+      {canPreview && showInlinePreview
+        ? React.createElement(
+            'div',
+            { className: 'bg-white dark:bg-[#131314]' },
+            React.createElement('iframe', {
+              title: 'Live HTML Preview',
+              srcDoc: code,
+              sandbox: 'allow-scripts allow-forms allow-modals allow-popups',
+              className: 'h-[380px] w-full border-0',
+            })
+          )
+        : React.createElement(
+            'pre',
+            {
+              className:
+                'overflow-x-auto p-4 font-mono text-[13px] leading-relaxed text-[#1f1f1f] dark:text-[#e3e3e3]',
+            },
+            React.createElement('code', null, code)
+          )}
+    </div>
+  );
+}
 
+export function MarkdownRenderer({
+  content,
+  uiLanguage = 'ar',
+}: MarkdownRendererProps) {
+  const [expandedHtml, setExpandedHtml] = useState<string | null>(null);
+
+  const segments: Array<
+    | { type: 'text'; value: string }
+    | { type: 'code'; language: string; value: string; isClosed: boolean }
+  > = [];
+
+  const fence = String.fromCharCode(96, 96, 96);
+  const fenceRegex = new RegExp(
+    fence + '([a-zA-Z0-9_-]*)\\n([\\s\\S]*?)(?:' + fence + '|$)',
+    'g'
+  );
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = fenceRegex.exec(content)) !== null) {
+    if (match.index > lastIndex) {
+      segments.push({
+        type: 'text',
+        value: content.slice(lastIndex, match.index),
+      });
+    }
+    const isClosed = match[0].endsWith(fence);
+    segments.push({
+      type: 'code',
+      language: match[1] || '',
+      value: match[2],
+      isClosed,
+    });
+    lastIndex = fenceRegex.lastIndex;
+  }
+
+  if (lastIndex < content.length) {
+    segments.push({
+      type: 'text',
+      value: content.slice(lastIndex),
+    });
+  }
+
+  const renderTextBlock = (text: string, blockKey: string) => {
+    const lines = text.split('\n');
+    return lines.map((line, idx) => {
+      const trimmed = line.trim();
+      const key = `${blockKey}-l-${idx}`;
+
+      if (!trimmed) {
+        return React.createElement('div', { key, className: 'h-2' });
+      }
+
+      const imgMatch = /^!\[([^\]]*)\]\(([^)]+)\)$/.exec(trimmed);
+      if (imgMatch) {
+        return React.createElement(GeneratedImageCard, {
+          key,
+          alt: imgMatch[1],
+          src: imgMatch[2],
+          uiLanguage,
+        });
+      }
+
+      if (trimmed.startsWith('### ')) {
+        return React.createElement(
+          'h3',
+          {
+            key,
+            className:
+              'mt-3 mb-1 text-base font-bold text-[#1f1f1f] dark:text-white',
+          },
+          renderInlineFormatting(trimmed.slice(4))
+        );
+      }
+
+      if (trimmed.startsWith('## ')) {
+        return React.createElement(
+          'h2',
+          {
+            key,
+            className:
+              'mt-4 mb-1.5 text-lg font-bold text-[#1f1f1f] dark:text-white',
+          },
+          renderInlineFormatting(trimmed.slice(3))
+        );
+      }
+
+      if (trimmed.startsWith('# ')) {
+        return React.createElement(
+          'h1',
+          {
+            key,
+            className:
+              'mt-4 mb-2 text-xl font-bold text-[#1f1f1f] dark:text-white',
+          },
+          renderInlineFormatting(trimmed.slice(2))
+        );
+      }
+
+      if (trimmed.startsWith('> ')) {
+        return React.createElement(
+          'blockquote',
+          {
+            key,
+            className:
+              'my-2 border-s-4 border-[#1a73e8] bg-[#f8fafd] px-3 py-1.5 text-sm text-[#444746] dark:border-[#8ab4f8] dark:bg-[#1e1f20] dark:text-[#c4c7c5]',
+          },
+          renderInlineFormatting(trimmed.slice(2))
+        );
+      }
+
+      if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+        return React.createElement(
+          'div',
+          { key, className: 'flex items-start gap-2 ps-2 leading-7' },
+          React.createElement('span', {
+            className:
+              'mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#1a73e8] dark:bg-[#8ab4f8]',
+          }),
+          React.createElement(
+            'span',
+            { className: 'flex-1' },
+            renderInlineFormatting(trimmed.slice(2))
+          )
+        );
+      }
+
+      return React.createElement(
+        'p',
+        {
+          key,
+          className:
+            'text-[15px] leading-7 text-[#1f1f1f] dark:text-[#e3e3e3]',
+        },
+        renderInlineFormatting(line)
+      );
+    });
+  };
+
+  return React.createElement(
+    'div',
+    { className: 'space-y-1 break-words' },
+    segments.map((seg, idx) =>
+      React.createElement(
+        Fragment,
+        { key: `seg-${idx}` },
+        seg.type === 'code'
+          ? React.createElement(CodeBlock, {
+              language: seg.language,
+              code: seg.value,
+              isClosed: seg.isClosed,
+              uiLanguage,
+              onExpandPreview: (html: string) => setExpandedHtml(html),
+            })
+          : renderTextBlock(seg.value, `txt-${idx}`)
+      )
+    ),
+    expandedHtml
+      ? React.createElement(CanvasPreviewModal, {
+          htmlCode: expandedHtml,
+          onClose: () => setExpandedHtml(null),
+          uiLanguage,
+        })
+      : null
+  );
+}
+
+export default MarkdownRenderer;
+            
       
