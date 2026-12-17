@@ -272,14 +272,14 @@ function CodeBlock({
             className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-[#444746] transition-colors hover:bg-[#e8eef6] dark:text-[#c4c7c5] dark:hover:bg-[#2d2f31]"
             aria-label={isAr ? 'نسخ الكود البرمجي' : 'Copy code'}
           >
-            {copied ? (
-              <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-            )}
-              : (
-              <Copy className="h-3.5 w-3.5" />
-                    <span>{isAr ? 'نسخ' : 'Copy'}</span>
+                  {copied ? (
+          <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+        ) : (
+          <Copy className="h-3.5 w-3.5" />
+        )}
+        <span>{isAr ? 'نسخ' : 'Copy'}</span>
       </button>
     </div>
   );
-      }
-      
+        }
+        
