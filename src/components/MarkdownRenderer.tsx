@@ -471,7 +471,6 @@ export function MarkdownRenderer({
   );
 }
 
-export default MarkdownRenderer;
       {canPreview && showInlinePreview
         ? React.createElement(
             'div',
