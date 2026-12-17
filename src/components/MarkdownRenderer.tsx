@@ -274,7 +274,8 @@ function CodeBlock({
           >
             {copied ? (
               <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-            ) : (
+            )}
+              : (
               <Copy className="h-3.5 w-3.5" />
                     <span>{isAr ? 'نسخ' : 'Copy'}</span>
       </button>
