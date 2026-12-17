@@ -211,7 +211,7 @@ function CodeBlock({
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      // Clipboard might be blocked in restricted frames
+      // Clipboard blocked
     }
   };
 
@@ -279,4 +279,7 @@ function CodeBlock({
             )}
             <span>{isAr ? 'نسخ' : 'Copy'}</span>
           </button>
-          
+        </div>
+      </div>
+
+      
