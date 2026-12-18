@@ -273,7 +273,6 @@ export function ChatWorkspace({
             className="hidden md:flex items-center gap-1 rounded-xl bg-[#f0f4f9] p-1 dark:bg-[#1e1f20]"
           >
             <button
-              type="button"
               onClick={() => onChangeThinkingMode('fast')}
               className={`rounded-lg px-3 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 thinkingMode === 'fast'
@@ -309,4 +308,161 @@ export function ChatWorkspace({
             <span>{strings.googleConnectedBadge}</span>
           </button>
 
+          <div className="hidden md:flex items-center gap-1.5 rounded-xl border border-[#e0e3e7] bg-white px-2.5 py-1.5 dark:border-[#333537] dark:bg-[#1e1f20]">
+            <Languages className="h-3.5 w-3.5 text-[#1a73e8] dark:text-[#8ab4f8]" />
+            <label htmlFor="header-lang-select" className="sr-only">
+              Language
+            </label>
+            <select
+              id="header-lang-select"
+              value={uiLanguage}
+              onChange={(e) => onChangeLanguage(e.target.value as UILanguageCode)}
+              className="cursor-pointer bg-transparent text-xs font-semibold text-[#1f1f1f] focus:outline-none dark:text-[#e3e3e3]"
+            >
+              {SUPPORTED_LANGUAGES.map((lang) => (
+                <option key={lang.code} value={lang.code} className="dark:bg-[#1e1f20]">
+                  {lang.nativeName}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <PWAInstallButton
+            label={strings.installAppBtn}
+            onOpenStandaloneGuide={onOpenStandaloneGuide}
+          />
+
+          <button
+            type="button"
+            onClick={onOpenAccount}
+            aria-label={profile.name || strings.accountDefault}
+            className="inline-flex min-h-[36px] items-center gap-2 rounded-xl border border-[#e0e3e7] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#1f1f1f] transition-colors hover:bg-[#f0f4f9] whitespace-nowrap shrink-0 dark:border-[#333537] dark:bg-[#1e1f20] dark:text-[#e3e3e3] dark:hover:bg-[#282a2c]"
+          >
+            <User className="h-3.5 w-3.5 text-[#1a73e8] dark:text-[#8ab4f8]" />
+            <span className="hidden sm:inline max-w-[96px] truncate">
+              {profile.name || strings.accountDefault}
+            </span>
+          </button>
+        </div>
+      </header>
+
+      <main className="flex-1 overflow-y-auto px-4 py-6 sm:px-6">
+        {messages.length === 0 ? (
+          <div className="mx-auto flex h-full max-w-3xl flex-col justify-center py-6">
+            <div className="mb-8 space-y-3">
+              <div className="flex items-center gap-3">
+                <ZikoEmblem size={36} />
+                <h1 className="bg-gradient-to-l from-[#1a73e8] via-[#4285f4] to-[#7c5cff] bg-clip-text text-3xl font-bold tracking-tight text-transparent sm:text-4xl">
+                  {strings.welcomeGreeting(profile.name || strings.accountDefault)}
+                </h1>
+              </div>
+              <p className="text-base font-medium text-[#5f6368] sm:text-lg dark:text-[#9aa0a6]">
+                {strings.welcomeSubtitle}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {strings.suggestions.map((item) => (
+                <button
+                  key={item.title}
+                  type="button"
+                  onClick={() => onSendMessage(item.prompt, item.mode)}
+                  className="flex flex-col items-start gap-2 rounded-2xl border border-[#e0e3e7] bg-[#f8fafd] p-4 text-start transition-colors hover:bg-[#eef3fa] dark:border-[#2d2f31] dark:bg-[#1e1f20] dark:hover:bg-[#282a2c]"
+                >
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <span className="text-sm font-semibold text-[#1f1f1f] dark:text-[#e3e3e3]">
+                      {item.title}
+                    </span>
+                    <span className="text-[11px] font-semibold text-[#1a73e8] dark:text-[#8ab4f8]">
+                      {item.badge}
+                    </span>
+                  </div>
+                  <span className="line-clamp-2 text-xs leading-relaxed text-[#5f6368] dark:text-[#9aa0a6]">
+                    {item.prompt}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="mx-auto max-w-3xl space-y-6 pb-4">
+            {messages.map((msg) => {
+              if (msg.role === 'user') {
+                return (
+                  <div key={msg.id} className="flex justify-start">
+                    <div
+                      dir="auto"
+                      className="max-w-[85%] space-y-2.5 rounded-3xl bg-[#f0f4f9] px-5 py-3.5 text-[15px] leading-7 text-[#1f1f1f] dark:bg-[#282a2c] dark:text-[#e3e3e3]"
+                    >
+                      {msg.attachments && msg.attachments.length > 0 && (
+                        <div className="flex flex-wrap gap-2">
+                          {msg.attachments.map((att) => (
+                            <img
+                              key={att.id}
+                              src={att.dataUrl}
+                              alt={att.name || 'صورة مرفقة'}
+                              className="max-h-48 rounded-2xl border border-[#dfe3ea] object-cover dark:border-[#3c4043]"
+                            />
+                          ))}
+                        </div>
+                      )}
+                      <p className="whitespace-pre-wrap">{msg.content}</p>
+                    </div>
+                  </div>
+                );
+              }
+
+              return (
+                <div key={msg.id} className="flex items-start gap-3.5">
+                  <div className="mt-1 shrink-0">
+                    <ZikoEmblem size={24} />
+                  </div>
+                  <div dir="auto" className="min-w-0 flex-1 space-y-3">
+                    <MarkdownRenderer content={msg.content} uiLanguage={uiLanguage} />
+
+                    {msg.sources && msg.sources.length > 0 && (
+                      <div className="border-t border-[#eceff3] pt-3 dark:border-[#282a2c]">
+                        <p className="mb-2 text-xs font-semibold text-[#5f6368] dark:text-[#9aa0a6]">
+                          {strings.webSources}
+                        </p>
+                        <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+                          {msg.sources.map((src) => {
+                            const safeUrl = sanitizeExternalUrl(src.url);
+                            if (!safeUrl) return null;
+                            return (
+                              <a
+                                key={safeUrl}
+                                href={safeUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-xs font-medium text-[#1a73e8] hover:underline dark:text-[#8ab4f8]"
+                              >
+                                <span className="max-w-[200px] truncate">{src.title}</span>
+                                <ExternalLink className="h-3 w-3 shrink-0" />
+                              </a>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-[#5f6368] dark:text-[#9aa0a6]">
+                      <button
+                        type="button"
+                        onClick={() => handleCopyMessage(msg.id, msg.content)}
+                        className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 transition-colors hover:bg-[#f0f4f9] hover:text-[#1f1f1f] dark:hover:bg-[#1e1f20] dark:hover:text-white"
+                      >
+                        {copiedId === msg.id ? (
+                          <Check className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                        <span>{copiedId === msg.id ? strings.copiedReply : strings.copyReply}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleToggleSpeak(msg.id, msg.content)}
+                        disabled={loadingTtsId === msg.id}
+                        className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 transition-colors hover:bg-[#f0f4f9] hover:text-[#1f1f1f] disabled:opacity-50 dark:hover:bg-[#1e1f20] dark:hover:text-white"
                         
