@@ -445,7 +445,6 @@ export function ChatWorkspace({
                         </div>
                       </div>
                     )}
-
                     <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-[#5f6368] dark:text-[#9aa0a6]">
                       <button
                         type="button"
